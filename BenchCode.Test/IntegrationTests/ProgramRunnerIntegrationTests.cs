@@ -42,6 +42,13 @@ public sealed class ProgramRunnerIntegrationTests
             var name = Console.ReadLine();
             Console.WriteLine($"Hello {name}");
             """
+        },
+        {
+            "python",
+            """
+            name = input()
+            print(f"Hello {name}")
+            """
         }
     };
 
@@ -71,11 +78,116 @@ public sealed class ProgramRunnerIntegrationTests
         Assert.Equal("Hello world\n", result.Stdout);
     }
 
+    [Theory]
+    [InlineData("3", Verdict.OK)]
+    [InlineData(" 3 \n", Verdict.OK)]
+    [InlineData("1", Verdict.WA)]
+    [Trait("Category", "DockerIntegration")]
+    public async Task PythonRunner_ClassifiesOutput(string expected, Verdict expectedVerdict)
+    {
+        using var docker = new DockerClientBuilder().Build();
+        var runner = new ProgramRunner(docker);
+        var profile = new PythonProfile();
+
+        var build = await runner.BuildAsync(profile, "print(input())");
+
+        Assert.True(build.Success, $"Python compilation failed: {build.Error}");
+        Assert.NotNull(build.Artifact);
+
+        var result = await runner.RunAsync(
+            profile,
+            build.Artifact,
+            new TestCase("3\n", expected));
+
+        Assert.Equal(expectedVerdict, result.Verdict);
+        Assert.Equal("3\n", result.Stdout);
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    [Fact]
+    [Trait("Category", "DockerIntegration")]
+    public async Task PythonRunner_ReportsSyntaxErrorsAsBuildFailures()
+    {
+        using var docker = new DockerClientBuilder().Build();
+        var runner = new ProgramRunner(docker);
+
+        var build = await runner.BuildAsync(new PythonProfile(), "def broken(:\n    pass\n");
+
+        Assert.False(build.Success);
+        Assert.Contains("SyntaxError", build.Error);
+    }
+
+    [Fact]
+    [Trait("Category", "DockerIntegration")]
+    public async Task PythonRunner_ReportsRuntimeErrors()
+    {
+        using var docker = new DockerClientBuilder().Build();
+        var runner = new ProgramRunner(docker);
+        var profile = new PythonProfile();
+
+        var build = await runner.BuildAsync(profile, "raise RuntimeError('intentional failure')");
+
+        Assert.True(build.Success, $"Python compilation failed: {build.Error}");
+        Assert.NotNull(build.Artifact);
+
+        var result = await runner.RunAsync(
+            profile,
+            build.Artifact,
+            new TestCase(string.Empty, string.Empty));
+
+        Assert.Equal(Verdict.RE, result.Verdict);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("RuntimeError", result.Stderr);
+    }
+
+    [Fact]
+    [Trait("Category", "DockerIntegration")]
+    public async Task PythonRunner_ReportsTimeouts()
+    {
+        using var docker = new DockerClientBuilder().Build();
+        var runner = new ProgramRunner(docker);
+        var profile = new PythonProfile();
+
+        var build = await runner.BuildAsync(profile, "while True:\n    pass\n");
+
+        Assert.True(build.Success, $"Python compilation failed: {build.Error}");
+        Assert.NotNull(build.Artifact);
+
+        var result = await runner.RunAsync(
+            profile,
+            build.Artifact,
+            new TestCase(string.Empty, string.Empty));
+
+        Assert.Equal(Verdict.TLE, result.Verdict);
+    }
+
+    [Fact]
+    [Trait("Category", "DockerIntegration")]
+    public async Task PythonRunner_ReportsOutputLimitExceeded()
+    {
+        using var docker = new DockerClientBuilder().Build();
+        var runner = new ProgramRunner(docker);
+        var profile = new PythonProfile();
+
+        var build = await runner.BuildAsync(profile, "print('x' * 65537)");
+
+        Assert.True(build.Success, $"Python compilation failed: {build.Error}");
+        Assert.NotNull(build.Artifact);
+
+        var result = await runner.RunAsync(
+            profile,
+            build.Artifact,
+            new TestCase(string.Empty, string.Empty));
+
+        Assert.Equal(Verdict.OLE, result.Verdict);
+    }
+
     private static LanguageProfile CreateProfile(string language) => language switch
     {
         "cpp" => new CppProfile(),
         "java" => new JavaProfile(),
         "csharp" => new CSharpProfile(),
+        "python" => new PythonProfile(),
         _ => throw new ArgumentOutOfRangeException(nameof(language), language, "Unsupported language")
     };
 }
