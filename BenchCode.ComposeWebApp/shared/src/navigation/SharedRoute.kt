@@ -7,6 +7,8 @@ import kotlinx.serialization.Serializable
 sealed interface SharedRoute : NavKey {
     @Serializable data object Login : SharedRoute
 
+    @Serializable data class LoginWithEmail(val email: String) : SharedRoute
+
     @Serializable data object Registration : SharedRoute
 
     @Serializable

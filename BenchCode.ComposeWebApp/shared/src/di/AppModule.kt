@@ -32,6 +32,10 @@ val appModule = module {
         AuthTheme { LoginScreen() }
     }
 
+    navigation<SharedRoute.LoginWithEmail> { route ->
+        AuthTheme { LoginScreen(route.email) }
+    }
+
     navigation<SharedRoute.Registration> {
         AuthTheme { RegistrationScreen() }
     }
