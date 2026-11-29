@@ -10,6 +10,7 @@ using System.ComponentModel.DataAnnotations;
 namespace BenchCode.AuthService.Controllers;
 
 [ApiController]
+[ApiExplorerSettings(IgnoreApi = true)]
 [Route("users")]
 public class UsersController(UserManager<User> userManager) : ControllerBase
 {

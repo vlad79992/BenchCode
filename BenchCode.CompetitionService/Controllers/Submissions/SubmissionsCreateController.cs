@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using CompetitionLanguage = BenchCode.CompetitionService.Entities.Language;
 using CompetitionSubmission = BenchCode.CompetitionService.Entities.Submission;
 
-namespace BenchCode.CompetitionService.Controllers;
+namespace BenchCode.CompetitionService.Controllers.Submissions;
 
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]

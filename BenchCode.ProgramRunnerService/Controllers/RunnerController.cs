@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BenchCode.ProgramRunnerService.Controllers;
 
 [ApiController]
+[ApiExplorerSettings(IgnoreApi = true)]
 [Route("[controller]")]
 public sealed class RunnerController(ProgramRunner programRunner) : ControllerBase
 {

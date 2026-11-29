@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using CompetitionTest = BenchCode.CompetitionService.Entities.Test;
 
-namespace BenchCode.CompetitionService.Controllers;
+namespace BenchCode.CompetitionService.Controllers.Tests;
 
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]

@@ -15,6 +15,7 @@ namespace BenchCode.AuthService.Controllers;
 /// <param name="signInManager">Управляет входом пользователей.</param>
 /// <param name="userManager">Управляет учетными записями пользователей.</param>
 [ApiController]
+[ApiExplorerSettings(IgnoreApi = true)]
 [Route("authorization")]
 public class AuthorizationController(SignInManager<User> signInManager, UserManager<User> userManager) : ControllerBase
 {

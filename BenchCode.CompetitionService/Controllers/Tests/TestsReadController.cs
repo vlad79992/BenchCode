@@ -2,7 +2,7 @@ using BenchCode.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-namespace BenchCode.CompetitionService.Controllers;
+namespace BenchCode.CompetitionService.Controllers.Tests;
 
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]

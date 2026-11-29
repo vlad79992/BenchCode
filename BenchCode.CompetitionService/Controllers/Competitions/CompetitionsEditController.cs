@@ -5,12 +5,12 @@ using BenchCode.CompetitionService.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-namespace BenchCode.CompetitionService.Controllers;
+namespace BenchCode.CompetitionService.Controllers.Competitions;
 
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]
 [Route("internal/competitions")]
-public sealed class CompetitionEditController(CompetitionDbContext db) : ControllerBase
+public sealed class CompetitionsEditController(CompetitionDbContext db) : ControllerBase
 {
     [HttpPatch("{id}")]
     public async Task<ActionResult<CompetitionEditResponse>> Edit(

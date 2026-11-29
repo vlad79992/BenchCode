@@ -5,7 +5,7 @@ using BenchCode.Shared.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-namespace BenchCode.CompetitionService.Controllers;
+namespace BenchCode.CompetitionService.Controllers.Submissions;
 
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]

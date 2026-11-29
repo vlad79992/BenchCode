@@ -7,7 +7,7 @@ public class PythonProfile : LanguageProfile
     public override string ArtifactPath => "/workspace/main.py";
 
     protected override StageOptions BuildOptions => new(
-        Image: "python:3.12-slim",
+        Image: "python:3.15.2-slim",
         Cmd:
         [
             "python",
@@ -19,7 +19,7 @@ public class PythonProfile : LanguageProfile
     );
 
     protected override StageOptions RunOptions => new(
-        Image: "python:3.12-slim",
+        Image: "python:3.15.2-slim",
         Cmd:
         [
             "sh",

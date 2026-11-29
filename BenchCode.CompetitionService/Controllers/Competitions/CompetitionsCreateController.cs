@@ -4,12 +4,12 @@ using BenchCode.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-namespace BenchCode.CompetitionService.Controllers;
+namespace BenchCode.CompetitionService.Controllers.Competitions;
 
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]
 [Route("internal/competitions")]
-public sealed class CompetitionCreateController(CompetitionDbContext db) : ControllerBase
+public sealed class CompetitionsCreateController(CompetitionDbContext db) : ControllerBase
 {
     [HttpPost]
     public async Task<ActionResult<CompetitionCreatedResponse>> Create(

@@ -4,12 +4,12 @@ using BenchCode.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-namespace BenchCode.CompetitionService.Controllers;
+namespace BenchCode.CompetitionService.Controllers.Competitions;
 
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]
 [Route("internal/competitions/{competitionId}")]
-public sealed class CompetitionParticipantsController(CompetitionDbContext db) : ControllerBase
+public sealed class CompetitionsParticipantsController(CompetitionDbContext db) : ControllerBase
 {
     [HttpPost("join")]
     public async Task<ActionResult<ParticipantResponse>> Join(

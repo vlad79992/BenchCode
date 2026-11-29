@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using CompetitionTask = BenchCode.CompetitionService.Entities.Task;
 
-namespace BenchCode.CompetitionService.Controllers;
+namespace BenchCode.CompetitionService.Controllers.Tasks;
 
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]
