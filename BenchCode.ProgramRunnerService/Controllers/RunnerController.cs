@@ -53,10 +53,7 @@ public sealed class RunnerController(ProgramRunner programRunner) : ControllerBa
             var (totalTicks, totalRuns) = (outcome.Time.Ticks, 1);
             for (var i = 0; i < request.RunsPerTest - 1; i++)
             {
-                var tempOutcome = await programRunner.RunAsync(profile,
-                    artifact,
-                    new TestCase(test!.Input!, test.Expected!),
-                    cancellationToken);
+                var tempOutcome = await programRunner.RunAsync(profile, artifact, new TestCase(test!.Input!, test.Expected!), cancellationToken);
                 (totalTicks, totalRuns) = (totalTicks + tempOutcome.Time.Ticks, totalRuns + 1);
 
                 if (tempOutcome.Verdict != Verdict.OK)
