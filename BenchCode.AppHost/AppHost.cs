@@ -68,6 +68,8 @@ var gateway = builder.AddDotnetProject("gateway", "../BenchCode.Gateway/BenchCod
     .WithReference(competitionService)
     .WithEnvironment("OpenIddict__Issuer", authIssuer)
     .WaitForCompletion(composeWasmBuild);
+authService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
+competitionService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
 
 if (builder.Environment.IsDevelopment())
 {
@@ -78,8 +80,8 @@ if (builder.Environment.IsDevelopment())
     });
 
     scalar.WithApiReference(authService)
-        .WithApiReference(competitionService)
-        .WithApiReference(programRunnerService);
+        .WithApiReference(competitionService);
+    gateway.WithEnvironment("Cors__ScalarOrigin", scalar.GetEndpoint("http"));
 }
 
 builder.Build().Run();

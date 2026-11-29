@@ -2,6 +2,7 @@ using BenchCode.CompetitionService;
 using BenchCode.CompetitionService.Services;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.ServiceDiscovery;
+using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,7 +22,19 @@ builder.Services.AddHostedService<FastCheckQueueWorker>();
 builder.Services.AddHostedService<FullSubmissionQueueWorker>();
 builder.Services.AddHostedService<SubmissionOutboxPublisher>();
 builder.Services.AddControllers();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        var gatewayUrl = builder.Configuration["OpenApi:GatewayUrl"];
+        if (Uri.TryCreate(gatewayUrl, UriKind.Absolute, out var gatewayUri))
+        {
+            document.Servers = [new OpenApiServer { Url = $"{gatewayUri.GetLeftPart(UriPartial.Authority)}/api" }];
+        }
+
+        return Task.CompletedTask;
+    });
+});
 
 var app = builder.Build();
 

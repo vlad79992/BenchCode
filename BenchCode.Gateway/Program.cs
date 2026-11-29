@@ -15,6 +15,17 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy("gateway-user", policy =>
         policy.RequireAuthenticatedUser().RequireClaim(OpenIddictConstants.Claims.Subject));
 
+builder.Services.AddCors(options => options.AddPolicy("scalar", policy =>
+{
+    var scalarOrigin = builder.Configuration["Cors:ScalarOrigin"];
+    if (Uri.TryCreate(scalarOrigin, UriKind.Absolute, out var scalarUri))
+    {
+        policy.WithOrigins(scalarUri.GetLeftPart(UriPartial.Authority))
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    }
+}));
+
 builder.Services.AddRateLimiter(opt =>
 {
     opt.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -42,6 +53,21 @@ var routes = new[]
         Transforms =
         [
             new Dictionary<string, string> { ["PathRemovePrefix"] = "/auth" }
+        ]
+    },
+
+    new RouteConfig
+    {
+        RouteId = "competitions-internal",
+        ClusterId = "competition-cluster",
+        AuthorizationPolicy = "gateway-user",
+        Match = new RouteMatch
+        {
+            Path = "/api/internal/{**catch-all}"
+        },
+        Transforms =
+        [
+            new Dictionary<string, string> { ["PathRemovePrefix"] = "/api" }
         ]
     },
     new RouteConfig
@@ -102,6 +128,7 @@ var app = builder.Build();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseCors("scalar");
 app.UseRateLimiter();
 app.Use(async (context, next) =>
 {

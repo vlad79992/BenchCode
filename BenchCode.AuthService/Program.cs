@@ -2,6 +2,7 @@ using BenchCode.AuthService;
 using BenchCode.AuthService.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
 using System.Security.Cryptography.X509Certificates;
@@ -30,7 +31,19 @@ builder.AddNpgsqlDbContext<AuthDbContext>(connectionName: "authdb",
     });
 
 builder.Services.AddControllers();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        var gatewayUrl = builder.Configuration["OpenApi:GatewayUrl"];
+        if (Uri.TryCreate(gatewayUrl, UriKind.Absolute, out var gatewayUri))
+        {
+            document.Servers = [new OpenApiServer { Url = $"{gatewayUri.GetLeftPart(UriPartial.Authority)}/auth" }];
+        }
+
+        return Task.CompletedTask;
+    });
+});
 builder.Services.AddAuthorization();
 
 builder.Services.AddAuthentication(opt =>

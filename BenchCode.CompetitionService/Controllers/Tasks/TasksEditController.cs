@@ -10,7 +10,7 @@ using CompetitionTest = BenchCode.CompetitionService.Entities.Test;
 namespace BenchCode.CompetitionService.Controllers.Tasks;
 
 [ApiController]
-[ApiExplorerSettings(IgnoreApi = true)]
+
 [Route("internal")]
 public sealed class TasksEditController(CompetitionDbContext db) : ControllerBase
 {

@@ -10,7 +10,7 @@ using CompetitionSubmission = BenchCode.CompetitionService.Entities.Submission;
 namespace BenchCode.CompetitionService.Controllers.Submissions;
 
 [ApiController]
-[ApiExplorerSettings(IgnoreApi = true)]
+
 [Route("internal")]
 public sealed class SubmissionsCreateController(
     CompetitionDbContext db,

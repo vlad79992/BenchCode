@@ -6,7 +6,7 @@ using CompetitionTask = BenchCode.CompetitionService.Entities.Task;
 namespace BenchCode.CompetitionService.Controllers.Tasks;
 
 [ApiController]
-[ApiExplorerSettings(IgnoreApi = true)]
+
 [Route("internal")]
 public sealed class TasksReadController(CompetitionDbContext db) : ControllerBase
 {

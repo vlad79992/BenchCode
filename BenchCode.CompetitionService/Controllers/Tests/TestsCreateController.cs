@@ -8,7 +8,7 @@ using CompetitionTest = BenchCode.CompetitionService.Entities.Test;
 namespace BenchCode.CompetitionService.Controllers.Tests;
 
 [ApiController]
-[ApiExplorerSettings(IgnoreApi = true)]
+
 [Route("internal")]
 public sealed class TestsCreateController(CompetitionDbContext db) : ControllerBase
 {

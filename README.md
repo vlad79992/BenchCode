@@ -30,6 +30,21 @@ dotnet pwsh ./scripts/generate-docs.ps1 -Serve
 dotnet pwsh ./scripts/generate-test-report.ps1
 ```
 
+### Сквозная проверка запущенной системы:
+```bash
+dotnet pwsh ./scripts/check-system.ps1
+```
+
+Скрипт создаёт тестового пользователя, проверяет неверный и правильный пароль,
+создаёт соревнование с задачей и запускает решение на публичном тесте.
+Созданные данные остаются в базе. Для проверки запуска кода нужны работающий
+Docker и образы GCC/BusyBox из раздела ниже.
+
+Для другого адреса шлюза укажите `-BaseUrl`, например:
+```bash
+dotnet pwsh ./scripts/check-system.ps1 -BaseUrl https://localhost:7102
+```
+
 ## Если Powershell не установился автоматически
 Нужно выполнить команду
 ```bash

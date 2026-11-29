@@ -8,7 +8,7 @@ using CompetitionTask = BenchCode.CompetitionService.Entities.Task;
 namespace BenchCode.CompetitionService.Controllers.Tasks;
 
 [ApiController]
-[ApiExplorerSettings(IgnoreApi = true)]
+
 [Route("internal/competitions/{competitionId}/tasks")]
 public sealed class TasksCreateController(CompetitionDbContext db) : ControllerBase
 {

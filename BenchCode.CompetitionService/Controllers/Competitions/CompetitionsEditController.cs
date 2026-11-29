@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BenchCode.CompetitionService.Controllers.Competitions;
 
 [ApiController]
-[ApiExplorerSettings(IgnoreApi = true)]
+
 [Route("internal/competitions")]
 public sealed class CompetitionsEditController(CompetitionDbContext db) : ControllerBase
 {
