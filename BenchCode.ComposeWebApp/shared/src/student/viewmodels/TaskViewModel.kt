@@ -11,11 +11,13 @@ import kotlinx.coroutines.launch
 import org.codebench.composewebapp.student.CompetitionRepository
 import org.codebench.composewebapp.student.Submission
 import org.codebench.composewebapp.student.TaskDetails
+import org.codebench.composewebapp.student.starterCode
 
 internal data class TaskState(
     val task: TaskDetails? = null,
     val language: Int? = null,
     val code: String = "",
+    val canUndo: Boolean = false,
     val result: Submission? = null,
     val busy: Boolean = false,
     val error: String? = null,
@@ -26,6 +28,8 @@ internal class TaskViewModel(
     private val taskId: Int,
     private val repository: CompetitionRepository,
 ) : ViewModel() {
+    private val drafts = mutableMapOf<Int, String>()
+    private val history = mutableMapOf<Int, ArrayDeque<String>>()
     private val mutableState = MutableStateFlow(TaskState())
     val state = mutableState.asStateFlow()
 
@@ -35,15 +39,37 @@ internal class TaskViewModel(
 
     fun load() = runRequest {
         val task = repository.task(competitionId, taskId)
-        mutableState.update { it.copy(task = task, language = task.allowedLanguages.firstOrNull()) }
+        mutableState.update { it.copy(task = task) }
+        (state.value.language?.takeIf { it in task.allowedLanguages }
+                ?: task.allowedLanguages.firstOrNull())
+            ?.let(::select)
     }
 
     fun edit(code: String) {
-        mutableState.update { it.copy(code = code) }
+        val current = state.value
+        val language = current.language ?: return
+        if (code == current.code) return
+        val previous = history.getOrPut(language) { ArrayDeque() }
+        if (previous.size == 30) previous.removeFirst()
+        previous.addLast(current.code)
+        drafts[language] = code
+        select(language)
+    }
+
+    fun undo() {
+        val language = state.value.language ?: return
+        drafts[language] = history[language]?.removeLastOrNull() ?: return
+        select(language)
     }
 
     fun select(language: Int) {
-        mutableState.update { it.copy(language = language) }
+        mutableState.update {
+            it.copy(
+                language = language,
+                code = drafts[language] ?: starterCode(language),
+                canUndo = history[language]?.isNotEmpty() == true,
+            )
+        }
     }
 
     fun submit() {

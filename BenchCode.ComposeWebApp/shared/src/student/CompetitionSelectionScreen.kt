@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,14 +18,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.tooling.preview.Devices
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.navigation.StudentRoute
 import org.codebench.composewebapp.shared.submitOnEnter
 import org.codebench.composewebapp.student.viewmodels.CompetitionSelectionViewModel
+import org.codebench.composewebapp.student.viewmodels.JoinState
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -37,21 +40,30 @@ fun CompetitionSelection() {
         }
     }
 
+    CompetitionSelectionContent(viewModel.competitionId, state, viewModel::join)
+}
+
+@Composable
+private fun CompetitionSelectionContent(
+    code: TextFieldState,
+    state: JoinState,
+    onJoin: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         OutlinedTextField(
-            state = viewModel.competitionId,
-            modifier = Modifier.submitOnEnter(viewModel::join),
+            state = code,
+            modifier = Modifier.submitOnEnter(onJoin),
             lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            onKeyboardAction = { viewModel.join() },
+            onKeyboardAction = { onJoin() },
             label = { Text("Код соревнования") },
         )
         Button(
-            onClick = viewModel::join,
+            onClick = onJoin,
             enabled = !state.loading,
             modifier = Modifier.width(200.dp),
         ) {
@@ -61,9 +73,8 @@ fun CompetitionSelection() {
     }
 }
 
+@PreviewScreenSizes
 @Composable
-@Preview(name = "Desktop", device = Devices.DESKTOP, showSystemUi = true)
-@Preview(name = "Phone", device = Devices.PHONE, showSystemUi = true)
-fun CompetitionSelectionPreview() {
-    CompetitionSelection()
+private fun CompetitionSelectionPreview() {
+    MaterialTheme { CompetitionSelectionContent(rememberTextFieldState(), JoinState(), {}) }
 }

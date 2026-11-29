@@ -54,7 +54,8 @@ private val sendIcon =
 
 @Composable
 internal fun TaskEditorToolbar(
-    onBack: () -> Unit,
+    onUndo: () -> Unit,
+    canUndo: Boolean,
     onAttach: (() -> Unit)?,
     onSubmit: () -> Unit,
     canSubmit: Boolean,
@@ -65,7 +66,7 @@ internal fun TaskEditorToolbar(
         shadowElevation = 4.dp,
     ) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-            ToolbarButton("Назад к задачам", backIcon, onBack)
+            ToolbarButton("Отменить правку кода", backIcon, onUndo, canUndo)
             if (onAttach != null) ToolbarButton("Прикрепить файл", attachIcon, onAttach)
             ToolbarButton("Отправить решение", sendIcon, onSubmit, canSubmit)
         }

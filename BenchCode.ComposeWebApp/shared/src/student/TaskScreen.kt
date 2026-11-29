@@ -11,18 +11,22 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.PreviewScreenSizes
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.navigation.StudentRoute
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.auth_benchcube
+import org.codebench.composewebapp.resources.jetbrains_mono_regular
 import org.codebench.composewebapp.student.viewmodels.TaskState
 import org.codebench.composewebapp.student.viewmodels.TaskViewModel
+import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -32,25 +36,61 @@ internal fun TaskScreen(route: StudentRoute.TaskDetails) {
     val viewModel = koinViewModel<TaskViewModel> { parametersOf(route) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
-    CompetitionPage("Соревнования", "К задачам", { backstack.removeAt(backstack.lastIndex) }) {
-        val task = state.task
-        when {
-            task != null -> {
-                Text(
-                    task.name,
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 800.dp) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            TaskStatement(task, Modifier.weight(1f))
+    TaskContent(
+        state,
+        { backstack.removeAt(backstack.lastIndex) },
+        viewModel::load,
+        viewModel::edit,
+        viewModel::undo,
+        viewModel::select,
+        viewModel::submit,
+        viewModel::refresh,
+    )
+}
+
+@Composable
+private fun TaskContent(
+    state: TaskState,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onEdit: (String) -> Unit,
+    onUndo: () -> Unit,
+    onSelect: (Int) -> Unit,
+    onSubmit: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    TaskScreenTheme {
+        CompetitionPage(null, "К задачам", onBack) { mobileEditorHeight ->
+            val task = state.task
+            when {
+                task != null -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        TextButton(onClick = onBack) { Text("←  К задачам") }
+                        Text(
+                            task.name,
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (mobileEditorHeight == null) {
+                        Row(
+                            Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        ) {
+                            Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                                TaskStatement(task, Modifier.fillMaxWidth())
+                            }
                             TaskEditor(
                                 task,
                                 state,
-                                viewModel,
-                                { backstack.removeAt(backstack.lastIndex) },
-                                Modifier.weight(2.1f),
+                                onBack,
+                                onEdit,
+                                onUndo,
+                                onSelect,
+                                onSubmit,
+                                onRefresh,
+                                null,
+                                Modifier.weight(2.1f).fillMaxHeight(),
                             )
                         }
                     } else {
@@ -59,37 +99,50 @@ internal fun TaskScreen(route: StudentRoute.TaskDetails) {
                             TaskEditor(
                                 task,
                                 state,
-                                viewModel,
-                                { backstack.removeAt(backstack.lastIndex) },
+                                onBack,
+                                onEdit,
+                                onUndo,
+                                onSelect,
+                                onSubmit,
+                                onRefresh,
+                                mobileEditorHeight,
                                 Modifier.fillMaxWidth(),
                             )
                         }
                     }
                 }
+                else -> {
+                    TextButton(onClick = onBack) { Text("←  К задачам") }
+                    if (state.error != null) CompetitionError(state.error.orEmpty(), onRetry)
+                    else CircularProgressIndicator()
+                }
             }
-            state.error != null -> CompetitionError(state.error.orEmpty(), viewModel::load)
-            else -> CircularProgressIndicator()
         }
     }
 }
 
 @Composable
 internal fun CompetitionPage(
-    label: String,
+    label: String?,
     backLabel: String,
     onBack: () -> Unit,
-    body: @Composable ColumnScope.() -> Unit,
+    body: @Composable ColumnScope.(Dp?) -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            val desktopTask = label == null && maxWidth >= 896.dp && maxHeight >= 500.dp
+            val pageScroll =
+                if (desktopTask) Modifier else Modifier.verticalScroll(rememberScrollState())
+            val mobileEditorHeight =
+                if (desktopTask) null else (maxHeight * 0.55f).coerceIn(220.dp, 460.dp)
             Column(
                 Modifier.fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .then(pageScroll)
                     .padding(
                         horizontal = if (maxWidth >= 840.dp) 48.dp else 20.dp,
-                        vertical = 16.dp,
+                        vertical = if (label == null) 12.dp else 16.dp,
                     ),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(if (label == null) 16.dp else 20.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -101,16 +154,16 @@ internal fun CompetitionPage(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    if (this@BoxWithConstraints.maxWidth >= 720.dp) {
+                    if (label != null && this@BoxWithConstraints.maxWidth >= 720.dp) {
                         Spacer(Modifier.width(48.dp))
                         FilledTonalButton(onClick = onBack) { Text("Соревнования") }
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onBack) { Text(backLabel) }
+                    if (label != null) TextButton(onClick = onBack) { Text(backLabel) }
                 }
                 HorizontalDivider()
-                Text(label, style = MaterialTheme.typography.bodySmall)
-                body()
+                if (label != null) Text(label, style = MaterialTheme.typography.bodySmall)
+                body(mobileEditorHeight)
             }
         }
     }
@@ -127,7 +180,9 @@ private fun TaskStatement(task: TaskDetails, modifier: Modifier) {
     OutlinedCard(
         modifier,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, verificationBorder),
+        colors =
+            CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
@@ -186,8 +241,13 @@ private fun ExampleBox(label: String, value: String, modifier: Modifier) {
 private fun TaskEditor(
     task: TaskDetails,
     state: TaskState,
-    viewModel: TaskViewModel,
     onBack: () -> Unit,
+    onEdit: (String) -> Unit,
+    onUndo: () -> Unit,
+    onSelect: (Int) -> Unit,
+    onSubmit: () -> Unit,
+    onRefresh: () -> Unit,
+    editorHeight: Dp?,
     modifier: Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -196,7 +256,7 @@ private fun TaskEditor(
         codeFilePicker(
             onRead = { code ->
                 fileError = null
-                viewModel.edit(code)
+                onEdit(code)
             },
             onError = { fileError = it },
         )
@@ -204,89 +264,109 @@ private fun TaskEditor(
     OutlinedCard(
         modifier,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, verificationBorder),
-        colors = CardDefaults.outlinedCardColors(containerColor = Color(0xFFF6F5FC)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors =
+            CardDefaults.outlinedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
     ) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "Редактор кода",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                TaskEditorToolbar(onBack, openFile, viewModel::submit, canSubmit)
-            }
-            Box {
-                Button(
-                    onClick = { expanded = true },
-                    enabled = task.allowedLanguages.isNotEmpty(),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        Text(state.language?.let(::languageName) ?: "Нет доступных языков")
-                        val color = LocalContentColor.current
-                        Canvas(Modifier.size(8.dp, 5.dp)) {
-                            drawPath(
-                                Path().apply {
-                                    lineTo(size.width, 0f)
-                                    lineTo(size.width / 2f, size.height)
-                                    close()
-                                },
-                                color,
-                            )
+                    Text(
+                        "Редактор кода",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Box {
+                        Button(
+                            onClick = { expanded = true },
+                            enabled = task.allowedLanguages.isNotEmpty(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Text(state.language?.let(::languageName) ?: "Нет языков")
+                                val color = LocalContentColor.current
+                                Canvas(Modifier.size(8.dp, 5.dp)) {
+                                    drawPath(
+                                        Path().apply {
+                                            lineTo(size.width, 0f)
+                                            lineTo(size.width / 2f, size.height)
+                                            close()
+                                        },
+                                        color,
+                                    )
+                                }
+                            }
+                        }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            task.allowedLanguages.forEach { language ->
+                                DropdownMenuItem(
+                                    text = { Text(languageName(language)) },
+                                    onClick = {
+                                        onSelect(language)
+                                        expanded = false
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    task.allowedLanguages.forEach { language ->
-                        DropdownMenuItem(
-                            text = { Text(languageName(language)) },
-                            onClick = {
-                                viewModel.select(language)
-                                expanded = false
-                            },
-                        )
-                    }
-                }
+                TaskEditorToolbar(onUndo, state.canUndo, openFile, onSubmit, canSubmit)
             }
             val result = state.result
             val overlap = if (result != null && result.status != 0) (-8).dp else 12.dp
-            Column(verticalArrangement = Arrangement.spacedBy(overlap)) {
+            Column(
+                modifier =
+                    if (editorHeight == null) Modifier.weight(1f).fillMaxWidth() else Modifier,
+                verticalArrangement = Arrangement.spacedBy(overlap),
+            ) {
+                val fieldSize =
+                    if (editorHeight == null) Modifier.weight(1f) else Modifier.height(editorHeight)
                 OutlinedTextField(
                     value = state.code,
-                    onValueChange = viewModel::edit,
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .heightIn(
-                                min =
-                                    if (state.result?.status?.let { it != 0 } == true) 220.dp
-                                    else 310.dp,
-                                max = 560.dp,
-                            ),
+                    onValueChange = onEdit,
+                    modifier = Modifier.fillMaxWidth().then(fieldSize),
                     colors =
                         OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedBorderColor = verificationBorder,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         ),
                     textStyle =
-                        MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = FontFamily(Font(Res.font.jetbrains_mono_regular)),
+                            fontSize = 14.sp,
+                            lineHeight = 22.sp,
+                            letterSpacing = 0.sp,
+                        ),
+                    visualTransformation = codeHighlighting(state.language),
                     label = { Text("Код решения") },
                 )
                 when {
                     state.busy && result == null -> VerificationPending()
                     result?.status == 0 ->
-                        VerificationPending(onRefresh = viewModel::refresh, refreshing = state.busy)
-                    result != null -> VerificationResult(result, onBack)
+                        VerificationPending(onRefresh = onRefresh, refreshing = state.busy)
+                    result != null -> {
+                        val resultSize =
+                            if (editorHeight == null) {
+                                Modifier.heightIn(max = 180.dp)
+                                    .verticalScroll(rememberScrollState())
+                            } else Modifier
+                        Box(resultSize) { VerificationResult(result, onBack) }
+                    }
                     else ->
                         Button(
-                            onClick = viewModel::submit,
+                            onClick = onSubmit,
                             enabled = canSubmit,
                             modifier = Modifier.align(Alignment.End),
                         ) {
@@ -300,19 +380,14 @@ private fun TaskEditor(
     }
 }
 
-private val verificationBorder = Color(0xFFDFDDED)
-private val pendingBackground = Color(0xFFECEBFF)
-private val acceptedBackground = Color(0xFFEAF7EE)
-private val acceptedTitle = Color(0xFF226548)
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun VerificationPending(onRefresh: (() -> Unit)? = null, refreshing: Boolean = true) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = pendingBackground,
-        border = BorderStroke(1.dp, verificationBorder),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             Modifier.padding(horizontal = 22.dp, vertical = 8.dp).heightIn(min = 56.dp),
@@ -359,19 +434,37 @@ private fun VerificationResult(result: Submission, onBack: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = if (accepted) acceptedBackground else MaterialTheme.colorScheme.errorContainer,
-        border = BorderStroke(1.dp, verificationBorder),
+        color =
+            if (accepted) acceptedResultBackground else MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             Modifier.heightIn(min = 160.dp).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                if (accepted) "Решение зачтено" else resultLabel(result),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = if (accepted) acceptedTitle else MaterialTheme.colorScheme.onErrorContainer,
-            )
+            if (accepted) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Решение зачтено",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = acceptedResultTitle,
+                    )
+                    FilledTonalButton(onClick = onBack) { Text("К задачам") }
+                }
+            } else {
+                Text(
+                    resultLabel(result),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
             if (metrics.isNotEmpty()) Text(metrics.joinToString("   ·   "))
             if (accepted) {
                 Text(
@@ -383,8 +476,10 @@ private fun VerificationResult(result: Submission, onBack: () -> Unit) {
             result.compilerOutput
                 ?.takeIf { it.isNotBlank() }
                 ?.let { Text(it, fontFamily = FontFamily.Monospace) }
-            FilledTonalButton(onClick = onBack, modifier = Modifier.align(Alignment.End)) {
-                Text("К задачам")
+            if (!accepted) {
+                FilledTonalButton(onClick = onBack, modifier = Modifier.align(Alignment.End)) {
+                    Text("К задачам")
+                }
             }
         }
     }
@@ -416,3 +511,50 @@ private fun resultLabel(result: Submission): String =
         2 -> "Ошибка системы"
         else -> "Статус неизвестен"
     }
+
+@PreviewScreenSizes
+@Composable
+private fun TaskScreenPreview() {
+    TaskPreview()
+}
+
+@PreviewScreenSizes
+@Composable
+private fun TaskPendingPreview() {
+    TaskPreview(Submission(id = 1, status = 0))
+}
+
+@PreviewScreenSizes
+@Composable
+private fun TaskResultPreview() {
+    TaskPreview(Submission(id = 1, status = 1, verdict = 0, timeMs = 12, memoryKb = 128))
+}
+
+@Composable
+private fun TaskPreview(result: Submission? = null) {
+    MaterialTheme {
+        TaskContent(
+            TaskState(
+                task =
+                    TaskDetails(
+                        "Сумма двух чисел",
+                        "Найдите сумму двух целых чисел.",
+                        1000,
+                        256,
+                        listOf(0),
+                        listOf(PublicExample("2 3", "5")),
+                    ),
+                language = 0,
+                code = starterCode(0),
+                result = result,
+            ),
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+        )
+    }
+}

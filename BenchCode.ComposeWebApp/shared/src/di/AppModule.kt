@@ -55,7 +55,7 @@ val appModule = module {
     }
 
     navigation<StudentRoute.TaskDetails> { route ->
-        AuthTheme { TaskScreen(route) }
+        TaskScreen(route)
     }
 
     navigation<SharedRoute.RoleSelection> {
@@ -71,6 +71,6 @@ val appModule = module {
     }
 
     navigation<StudentRoute.CompetitionMainScreen> { route ->
-        AuthTheme { CompetitionMainScreen(competitionId = route.competitionId) }
+        CompetitionMainScreen(competitionId = route.competitionId)
     }
 }

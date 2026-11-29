@@ -6,11 +6,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.navigation.StudentRoute
 import org.codebench.composewebapp.student.viewmodels.CompetitionMainScreenViewModel
+import org.codebench.composewebapp.student.viewmodels.CompetitionState
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -19,10 +21,23 @@ fun CompetitionMainScreen(competitionId: String) {
     val viewModel = koinViewModel<CompetitionMainScreenViewModel> { parametersOf(competitionId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
-    CompetitionPage("Соревнования", "К вводу кода", { backstack.removeAt(backstack.lastIndex) }) {
+    CompetitionContent(state, { backstack.removeAt(backstack.lastIndex) }, viewModel::load) { taskId
+        ->
+        backstack.add(StudentRoute.TaskDetails(competitionId, taskId))
+    }
+}
+
+@Composable
+private fun CompetitionContent(
+    state: CompetitionState,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onOpen: (Int) -> Unit,
+) {
+    CompetitionPage("Соревнования", "К вводу кода", onBack) {
         when {
             state.loading -> CircularProgressIndicator()
-            state.error != null -> CompetitionError(state.error.orEmpty(), viewModel::load)
+            state.error != null -> CompetitionError(state.error.orEmpty(), onRetry)
             else -> {
                 state.competition?.let { competition ->
                     Text(
@@ -88,9 +103,7 @@ fun CompetitionMainScreen(competitionId: String) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     state.tasks.forEachIndexed { index, task ->
                         Card(
-                            onClick = {
-                                backstack.add(StudentRoute.TaskDetails(competitionId, task.id))
-                            },
+                            onClick = { onOpen(task.id) },
                             modifier = Modifier.fillMaxWidth(),
                             colors =
                                 CardDefaults.cardColors(
@@ -139,13 +152,7 @@ fun CompetitionMainScreen(competitionId: String) {
                                         )
                                     }
                                 }
-                                Button(
-                                    onClick = {
-                                        backstack.add(
-                                            StudentRoute.TaskDetails(competitionId, task.id)
-                                        )
-                                    }
-                                ) {
+                                Button(onClick = { onOpen(task.id) }) {
                                     Text("Открыть")
                                 }
                             }
@@ -154,5 +161,22 @@ fun CompetitionMainScreen(competitionId: String) {
                 }
             }
         }
+    }
+}
+
+@PreviewScreenSizes
+@Composable
+private fun CompetitionMainPreview() {
+    MaterialTheme {
+        CompetitionContent(
+            CompetitionState(
+                competition = CompetitionSummary("demo", "Тренировочное соревнование", status = 1),
+                tasks = listOf(TaskSummary(1, "Сумма двух чисел", "Не решена")),
+                loading = false,
+            ),
+            {},
+            {},
+            {},
+        )
     }
 }
