@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import org.codebench.composewebapp.createDataStore
+import org.codebench.composewebapp.core.storage.createDataStore
 import org.koin.core.module.Module
 import org.koin.dsl.module
 

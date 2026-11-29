@@ -4,7 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import org.codebench.composewebapp.di.appModule
 import org.codebench.composewebapp.di.rememberPlatformModules
-import org.codebench.composewebapp.navigation.NavigationRoot
+import org.codebench.composewebapp.ui.navigation.NavigationRoot
 import org.jetbrains.compose.reload.DevelopmentEntryPoint
 import org.koin.compose.KoinApplication
 import org.koin.dsl.koinConfiguration
