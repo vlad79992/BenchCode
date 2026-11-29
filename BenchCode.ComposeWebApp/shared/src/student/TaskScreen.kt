@@ -3,6 +3,7 @@ package org.codebench.composewebapp.student
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
@@ -58,9 +60,11 @@ private fun TaskContent(
     onSelect: (Int) -> Unit,
     onSubmit: () -> Unit,
     onRefresh: () -> Unit,
+    onTest: (() -> Unit)? = null,
+    onLogo: (() -> Unit)? = null,
 ) {
     TaskScreenTheme {
-        CompetitionPage(null, "К задачам", onBack) { mobileEditorHeight ->
+        CompetitionPage(null, "К задачам", onBack, onLogo) { mobileEditorHeight ->
             val task = state.task
             when {
                 task != null -> {
@@ -89,6 +93,7 @@ private fun TaskContent(
                                 onSelect,
                                 onSubmit,
                                 onRefresh,
+                                onTest,
                                 null,
                                 Modifier.weight(2.1f).fillMaxHeight(),
                             )
@@ -105,6 +110,7 @@ private fun TaskContent(
                                 onSelect,
                                 onSubmit,
                                 onRefresh,
+                                onTest,
                                 mobileEditorHeight,
                                 Modifier.fillMaxWidth(),
                             )
@@ -126,6 +132,7 @@ internal fun CompetitionPage(
     label: String?,
     backLabel: String,
     onBack: () -> Unit,
+    onLogo: (() -> Unit)? = null,
     body: @Composable ColumnScope.(Dp?) -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -148,12 +155,30 @@ internal fun CompetitionPage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Image(painterResource(Res.drawable.auth_benchcube), null, Modifier.size(38.dp))
-                    Text(
-                        "BenchCode",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    val logo =
+                        if (onLogo == null) Modifier
+                        else
+                            Modifier.clickable(
+                                role = Role.Button,
+                                onClickLabel = "На главную",
+                                onClick = onLogo,
+                            )
+                    Row(
+                        logo,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Image(
+                            painterResource(Res.drawable.auth_benchcube),
+                            null,
+                            Modifier.size(38.dp),
+                        )
+                        Text(
+                            "BenchCode",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                     if (label != null && this@BoxWithConstraints.maxWidth >= 720.dp) {
                         Spacer(Modifier.width(48.dp))
                         FilledTonalButton(onClick = onBack) { Text("Соревнования") }
@@ -247,6 +272,7 @@ private fun TaskEditor(
     onSelect: (Int) -> Unit,
     onSubmit: () -> Unit,
     onRefresh: () -> Unit,
+    onTest: (() -> Unit)?,
     editorHeight: Dp?,
     modifier: Modifier,
 ) {
@@ -332,25 +358,11 @@ private fun TaskEditor(
             ) {
                 val fieldSize =
                     if (editorHeight == null) Modifier.weight(1f) else Modifier.height(editorHeight)
-                OutlinedTextField(
-                    value = state.code,
-                    onValueChange = onEdit,
-                    modifier = Modifier.fillMaxWidth().then(fieldSize),
-                    colors =
-                        OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        ),
-                    textStyle =
-                        MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FontFamily(Font(Res.font.jetbrains_mono_regular)),
-                            fontSize = 14.sp,
-                            lineHeight = 22.sp,
-                            letterSpacing = 0.sp,
-                        ),
-                    visualTransformation = codeHighlighting(state.language),
-                    label = { Text("Код решения") },
+                SolutionCodeField(
+                    state.code,
+                    state.language,
+                    onEdit,
+                    Modifier.fillMaxWidth().then(fieldSize),
                 )
                 when {
                     state.busy && result == null -> VerificationPending()
@@ -365,12 +377,21 @@ private fun TaskEditor(
                         Box(resultSize) { VerificationResult(result, onBack) }
                     }
                     else ->
-                        Button(
-                            onClick = onSubmit,
-                            enabled = canSubmit,
-                            modifier = Modifier.align(Alignment.End),
+                        FlowRow(
+                            Modifier.align(Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text("Отправить решение")
+                            if (onTest != null) {
+                                OutlinedButton(
+                                    onClick = onTest,
+                                    enabled = canSubmit && task.publicTests.isNotEmpty(),
+                                ) {
+                                    Text("Тестировать")
+                                }
+                            }
+                            Button(onClick = onSubmit, enabled = canSubmit) {
+                                Text("Отправить решение")
+                            }
                         }
                 }
             }
@@ -378,6 +399,38 @@ private fun TaskEditor(
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
+}
+
+@Composable
+internal fun SolutionCodeField(
+    code: String,
+    language: Int?,
+    onEdit: (String) -> Unit,
+    modifier: Modifier,
+    label: String = "Код решения",
+    readOnly: Boolean = false,
+) {
+    OutlinedTextField(
+        value = code,
+        onValueChange = onEdit,
+        modifier = modifier,
+        colors =
+            OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+        textStyle =
+            MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = FontFamily(Font(Res.font.jetbrains_mono_regular)),
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                letterSpacing = 0.sp,
+            ),
+        visualTransformation = codeHighlighting(language),
+        label = { Text(label) },
+        readOnly = readOnly,
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -533,28 +586,74 @@ private fun TaskResultPreview() {
 @Composable
 private fun TaskPreview(result: Submission? = null) {
     MaterialTheme {
-        TaskContent(
-            TaskState(
-                task =
-                    TaskDetails(
-                        "Сумма двух чисел",
-                        "Найдите сумму двух целых чисел.",
-                        1000,
-                        256,
-                        listOf(0),
-                        listOf(PublicExample("2 3", "5")),
-                    ),
-                language = 0,
-                code = starterCode(0),
-                result = result,
-            ),
-            {},
-            {},
-            {},
-            {},
-            {},
-            {},
-            {},
+        TaskContent(taskPreviewState(result), {}, {}, {}, {}, {}, {}, {})
+    }
+}
+
+@Composable
+internal fun TaskDemoScreen(title: String, onHome: () -> Unit, onBack: () -> Unit) {
+    var state by remember { mutableStateOf(taskPreviewState(title = title)) }
+    var showTests by remember { mutableStateOf(false) }
+    TaskContent(
+        state,
+        onBack,
+        {},
+        { state = state.copy(code = it, canUndo = true) },
+        { state = state.copy(code = starterCode(state.language ?: 0), canUndo = false) },
+        { state = state.copy(language = it, code = starterCode(it), canUndo = false) },
+        {
+            state =
+                state.copy(
+                    result =
+                        Submission(id = 1, status = 1, verdict = 0, timeMs = 18, memoryKb = 2458)
+                )
+        },
+        {},
+        onTest = { showTests = true },
+        onLogo = onHome,
+    )
+    if (showTests) {
+        AlertDialog(
+            onDismissRequest = { showTests = false },
+            title = { Text("Публичные тесты") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Демонстрация прогона. Код не запускается, результат не сохраняется.")
+                    state.task?.publicTests.orEmpty().forEachIndexed { index, test ->
+                        Text(
+                            "Тест ${index + 1} · ввод: ${test.inputText.orEmpty()} · ожидаемый вывод: ${test.expectedOutputText.orEmpty()}"
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTests = false }) { Text("Закрыть") } },
         )
     }
+}
+
+private fun taskPreviewState(
+    result: Submission? = null,
+    title: String = "Сумма диапазона",
+): TaskState {
+    val (statement, example) =
+        when (title) {
+            "Разворот массива" ->
+                "Выведите элементы массива в обратном порядке. В первой строке дано число элементов, во второй — сами элементы." to
+                    PublicExample("3\n1 2 3", "3 2 1")
+            "Поиск элемента" ->
+                "В первой строке дано количество элементов и искомое число, во второй — массив. Выведите индекс первого совпадения, считая с нуля, или −1." to
+                    PublicExample("4 7\n3 7 8 7", "1")
+            "Числа Фибоначчи" ->
+                "По номеру n выведите n-е число Фибоначчи. F(0) = 0, F(1) = 1." to
+                    PublicExample("7", "13")
+            else ->
+                "Даны два целых числа a и b. Выведите сумму всех целых чисел от a до b включительно." to
+                    PublicExample("3 7", "25")
+        }
+    return TaskState(
+        task = TaskDetails(title, statement, 1000, 256, listOf(0, 1, 2, 3, 4), listOf(example)),
+        language = 0,
+        code = starterCode(0),
+        result = result,
+    )
 }
