@@ -2,6 +2,7 @@ using BenchCode.AuthService;
 using BenchCode.AuthService.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
 using System.Security.Cryptography.X509Certificates;
@@ -30,7 +31,19 @@ builder.AddNpgsqlDbContext<AuthDbContext>(connectionName: "authdb",
     });
 
 builder.Services.AddControllers();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        var gatewayUrl = builder.Configuration["OpenApi:GatewayUrl"];
+        if (Uri.TryCreate(gatewayUrl, UriKind.Absolute, out var gatewayUri))
+        {
+            document.Servers = [new OpenApiServer { Url = $"{gatewayUri.GetLeftPart(UriPartial.Authority)}/auth" }];
+        }
+
+        return Task.CompletedTask;
+    });
+});
 builder.Services.AddAuthorization();
 
 builder.Services.AddAuthentication(opt =>
@@ -59,7 +72,7 @@ builder.Services.AddOpenIddict()
     .AddServer(opt =>
     {
         opt.SetIssuer(issuerUri);
-        opt.SetTokenEndpointUris("/connect/token");
+        opt.SetTokenEndpointUris("/authorization/token");
 
         opt.AllowPasswordFlow()
             .AllowRefreshTokenFlow();
@@ -146,8 +159,4 @@ static X509Certificate2 LoadCertificate(IConfiguration configuration, string nam
     }
 
     return X509CertificateLoader.LoadPkcs12FromFile(path, password);
-}
-
-public partial class Program
-{
 }

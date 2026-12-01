@@ -1,53 +1,55 @@
-using OpenIddict.Validation.AspNetCore;
+using BenchCode.CompetitionService;
+using BenchCode.CompetitionService.Services;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.ServiceDiscovery;
+using Microsoft.OpenApi;
 
-namespace BenchCode.CompetitionService;
+var builder = WebApplication.CreateBuilder(args);
 
-public partial class Program
+builder.AddNpgsqlDbContext<CompetitionDbContext>(connectionName: "competitionsdb");
+builder.AddRabbitMQClient(connectionName: "rabbitmq");
+builder.Services.Configure<SubmissionQueueOptions>(
+    builder.Configuration.GetSection("RabbitMQ"));
+builder.Services.Configure<SubmissionOutboxOptions>(
+    builder.Configuration.GetSection("SubmissionOutbox"));
+builder.Services.AddServiceDiscovery();
+builder.Services.AddHttpClient<ISubmissionRunner, RunnerClient>(client =>
 {
-    public static async Task Main(string[] args)
+    client.BaseAddress = new Uri(builder.Configuration["Runner:Address"]!);
+}).AddServiceDiscovery();
+builder.Services.AddSingleton<ISubmissionQueue, SubmissionQueueClient>();
+builder.Services.AddHostedService<FastCheckQueueWorker>();
+builder.Services.AddHostedService<FullSubmissionQueueWorker>();
+builder.Services.AddHostedService<SubmissionOutboxPublisher>();
+builder.Services.AddControllers();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, _, _) =>
     {
-        var builder = WebApplication.CreateBuilder(args);
-
-        builder.AddNpgsqlDbContext<CompetitionDbContext>(connectionName: "competitionsdb");
-        builder.Services.AddControllers();
-        builder.Services.AddOpenApi();
-        builder.Services.AddAuthorization();
-
-        builder.Services.AddAuthentication(options =>
+        var gatewayUrl = builder.Configuration["OpenApi:GatewayUrl"];
+        if (Uri.TryCreate(gatewayUrl, UriKind.Absolute, out var gatewayUri))
         {
-            options.DefaultAuthenticateScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
-            options.DefaultChallengeScheme = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
-        });
-
-        builder.Services.AddOpenIddict()
-            .AddValidation(options =>
-            {
-                options.UseLocalServer();
-                var issuer = builder.Configuration["OpenIddict:Issuer"];
-                if (!string.IsNullOrWhiteSpace(issuer))
-                    options.SetIssuer(issuer);
-                options.AddAudiences("benchcode-api");
-                options.UseAspNetCore();
-            });
-
-        var app = builder.Build();
-
-        await using (var scope = app.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<CompetitionDbContext>();
-            await db.Database.EnsureCreatedAsync();
+            document.Servers = [new OpenApiServer { Url = $"{gatewayUri.GetLeftPart(UriPartial.Authority)}/api" }];
         }
 
-        if (app.Environment.IsDevelopment())
-        {
-            app.MapOpenApi();
-        }
+        return Task.CompletedTask;
+    });
+});
 
-        app.UseHttpsRedirection();
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.MapControllers();
+var app = builder.Build();
 
-        app.Run();
-    }
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<CompetitionDbContext>();
+    await db.Database.EnsureCreatedAsync();
 }
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.UseHttpsRedirection();
+app.MapControllers();
+
+app.Run();
