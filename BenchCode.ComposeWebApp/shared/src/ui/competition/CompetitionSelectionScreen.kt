@@ -3,33 +3,34 @@ package org.codebench.composewebapp.ui.competition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.codebench.composewebapp.data.competition.CompetitionSummary
+import org.codebench.composewebapp.data.competition.CreateCompetitionRequest
 import org.codebench.composewebapp.navigation.AppRoute
 import org.codebench.composewebapp.navigation.LocalNavBackStack
-import org.codebench.composewebapp.resources.Res
-import org.codebench.composewebapp.resources.ic_add
 import org.codebench.composewebapp.ui.competition.components.AppTopBar
 import org.codebench.composewebapp.ui.competition.components.CompetitionCard
+import org.codebench.composewebapp.ui.competition.components.CompetitionGrid
 import org.codebench.composewebapp.ui.competition.components.JoinCompetitionCard
 import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionSelectionViewModel
 import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionsState
 import org.codebench.composewebapp.ui.competition.viewmodels.JoinState
+import org.codebench.composewebapp.ui.preview.CreateCompetitionButton
+import org.codebench.composewebapp.ui.preview.OrganizerArtwork
+import org.codebench.composewebapp.ui.preview.ScreenColors
 import org.codebench.composewebapp.ui.theme.AppTheme
-import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -54,7 +55,9 @@ fun CompetitionSelection() {
         { id -> backstack.add(AppRoute.CompetitionMainScreen(id)) },
         viewModel::selectScope,
         viewModel::loadCompetitions,
-    ) { name -> viewModel.create(name) {} }
+    ) { request ->
+        viewModel.create(request)
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -68,36 +71,45 @@ internal fun CompetitionSelectionContent(
     onOpen: (String) -> Unit,
     onSelectScope: (String) -> Unit,
     onRetry: () -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (CreateCompetitionRequest) -> Unit,
 ) {
     var showCreate by remember { mutableStateOf(false) }
-    val newName = rememberTextFieldState()
+    var showSolutions by remember { mutableStateOf(false) }
+    var filter by rememberSaveable(list.scope) { mutableStateOf("Все") }
+    LaunchedEffect(join.competitionId) {
+        if (join.competitionId != null) showCreate = false
+    }
+    if (showCreate) {
+        CompetitionEditorScreen(
+            onBack = { showCreate = false },
+            saving = join.loading,
+            serverError = join.error,
+        ) { draft ->
+            onCreate(
+                CreateCompetitionRequest(
+                    name = draft.name,
+                    description = draft.description.ifBlank { null },
+                    deadline = draft.deadline.ifBlank { null },
+                    defaultTimeLimitMs = draft.timeMs,
+                    defaultMemoryLimitMb = draft.memoryMb,
+                )
+            )
+        }
+        return
+    }
+    if (showSolutions) {
+        AllSubmissionsScreen { showSolutions = false }
+        return
+    }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AppTopBar(onOpenSettings)
+        AppTopBar(onOpenSettings, { showSolutions = true })
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            JoinCompetitionCard(code, join, onJoin)
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "Мои соревнования",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Button(onClick = { showCreate = true }) {
-                    Icon(painterResource(Res.drawable.ic_add), null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Создать соревнование")
-                }
-            }
             SingleChoiceSegmentedButtonRow {
-                listOf("joined" to "Участвую", "owned" to "Организую").forEachIndexed { index, pair ->
+                listOf("joined" to "Участвую", "owned" to "Организую").forEachIndexed { index, pair
+                    ->
                     val (scope, label) = pair
                     SegmentedButton(
                         selected = list.scope == scope,
@@ -107,7 +119,8 @@ internal fun CompetitionSelectionContent(
                             SegmentedButtonDefaults.colors(
                                 activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                inactiveContainerColor =
+                                    MaterialTheme.colorScheme.surfaceContainerLow,
                             ),
                         icon = {},
                     ) {
@@ -115,6 +128,62 @@ internal fun CompetitionSelectionContent(
                     }
                 }
             }
+            if (list.scope == "owned") {
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = ScreenColors.peach,
+                ) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(24.dp)) {
+                        val showArtwork = maxWidth >= 740.dp
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    "Проведите соревнование по программированию",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                )
+                                Text(
+                                    "Добавьте задачи, поделитесь кодом с участниками и следите за их результатами."
+                                )
+                                CreateCompetitionButton { showCreate = true }
+                            }
+                            if (showArtwork) {
+                                OrganizerArtwork(Modifier.size(330.dp, 231.dp))
+                                Spacer(Modifier.width(56.dp))
+                            }
+                        }
+                    }
+                }
+            } else JoinCompetitionCard(code, join, onJoin)
+            Text(
+                "Мои соревнования",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val filters =
+                    if (list.scope == "owned") listOf("Все", "Активные", "Черновики", "Завершённые")
+                    else listOf("Все", "Активные", "Завершённые")
+                filters.forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = { filter = option },
+                        label = { Text(option) },
+                    )
+                }
+            }
+            val visible =
+                list.items.filter { item ->
+                    when (filter) {
+                        "Активные" -> item.status == 1
+                        "Черновики" -> item.status == 0
+                        "Завершённые" -> item.status == 2
+                        else -> true
+                    }
+                }
             when {
                 list.loading ->
                     LoadingIndicator(Modifier.align(Alignment.CenterHorizontally).padding(24.dp))
@@ -123,50 +192,23 @@ internal fun CompetitionSelectionContent(
                         Text(list.error.orEmpty(), color = MaterialTheme.colorScheme.error)
                         TextButton(onClick = onRetry) { Text("Повторить") }
                     }
-                list.items.isEmpty() ->
+                visible.isEmpty() ->
                     Text(
-                        "Пока нет соревнований. Присоединитесь по коду выше.",
+                        "Соревнований с таким статусом пока нет.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 else ->
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        list.items.forEach { item -> CompetitionCard(item) { onOpen(item.id) } }
+                    CompetitionGrid(visible) { item, modifier ->
+                        CompetitionCard(item, modifier, coverIndex = list.items.indexOf(item) % 3) {
+                            onOpen(item.id)
+                        }
                     }
             }
             Spacer(Modifier.height(4.dp))
         }
     }
-
-    if (showCreate) {
-        AlertDialog(
-            onDismissRequest = { showCreate = false },
-            title = { Text("Новое соревнование") },
-            text = {
-                OutlinedTextField(
-                    state = newName,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Название") },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = newName.text.isNotBlank(),
-                    onClick = {
-                        onCreate(newName.text.toString().trim())
-                        newName.edit { replace(0, length, "") }
-                        showCreate = false
-                    },
-                ) {
-                    Text("Создать")
-                }
-            },
-            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Отмена") } },
-        )
-    }
 }
-
 
 @Preview(showBackground = true, showSystemUi = true)
 @PreviewScreenSizes
@@ -180,9 +222,27 @@ private fun CompetitionSelectionPreview() {
                 loading = false,
                 items =
                     listOf(
-                        CompetitionSummary("cpp", "C++: базовый спринт", "Первый контест по основам C++", 1, "2026-11-15T09:00:00Z"),
-                        CompetitionSummary("py", "Python Challenge", "Практика по строкам и коллекциям", 1, "2026-11-15T09:00:00Z"),
-                        CompetitionSummary("graph", "Алгоритмы на графах", "Обходы графов и кратчайшие пути", 1, "2026-11-15T09:00:00Z"),
+                        CompetitionSummary(
+                            "cpp",
+                            "C++: базовый спринт",
+                            "Первый контест по основам C++",
+                            1,
+                            "2026-11-15T09:00:00Z",
+                        ),
+                        CompetitionSummary(
+                            "py",
+                            "Python Challenge",
+                            "Практика по строкам и коллекциям",
+                            1,
+                            "2026-11-15T09:00:00Z",
+                        ),
+                        CompetitionSummary(
+                            "graph",
+                            "Алгоритмы на графах",
+                            "Обходы графов и кратчайшие пути",
+                            1,
+                            "2026-11-15T09:00:00Z",
+                        ),
                     ),
             ),
             {},

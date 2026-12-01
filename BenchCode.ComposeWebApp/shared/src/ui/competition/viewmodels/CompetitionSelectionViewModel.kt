@@ -91,9 +91,6 @@ internal class CompetitionSelectionViewModel(private val repository: Competition
         }
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun create(name: String, onCreated: () -> Unit) = create(CreateCompetitionRequest(name))
-
     fun create(draft: CreateCompetitionRequest) {
         if (state.value.loading) return
         mutableState.value = JoinState(loading = true)

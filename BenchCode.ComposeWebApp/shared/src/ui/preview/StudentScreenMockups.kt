@@ -2,7 +2,6 @@ package org.codebench.composewebapp.ui.preview
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -18,135 +17,209 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.codebench.composewebapp.data.competition.Submission
 import org.codebench.composewebapp.resources.*
+import org.codebench.composewebapp.ui.competition.*
+import org.codebench.composewebapp.ui.competition.TaskSubmissionsScreen
+import org.codebench.composewebapp.ui.competition.components.CompetitionGrid
+import org.codebench.composewebapp.ui.competition.components.CompetitionTileCard
+import org.codebench.composewebapp.ui.competition.languageName
+import org.codebench.composewebapp.ui.competition.resultLabel
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
 internal val contestNames = listOf("C++: базовый спринт", "Python Challenge", "Алгоритмы на графах")
-private val contestDescriptions =
-    listOf(
-        "Первый контест по основам C++",
-        "Практика по строкам и коллекциям",
-        "Обходы графов и кратчайшие пути",
-    )
+
+private data class CompetitionTile(
+    val title: String,
+    val start: String,
+    val end: String,
+    val count: Int,
+    val status: String,
+    val action: String,
+)
 
 @Composable
-internal fun HomeMockup(organizing: Boolean = false) {
-    ScreenMockup {
-        MockupPanel(Modifier.fillMaxWidth(), ScreenColors.hero, padding = 32) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val showArtwork = maxWidth >= 650.dp
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        HomeSectionTitle("Присоединиться к соревнованию")
-                        MockupCaption(
-                            "Введите код, который вам выдал преподаватель или организатор."
-                        )
-                        JoinCompetitionControls()
-                    }
-                    if (showArtwork) ContestArtwork(Modifier.size(230.dp, 190.dp))
-                }
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            HomeSectionTitle("Мои соревнования")
-            FlowRow(
+internal fun HomeMockup(
+    organizing: Boolean = false,
+    drafts: List<CompetitionDraft> = emptyList(),
+    joinable: List<CompetitionDraft> = emptyList(),
+) {
+    val navigate = LocalMockupAction.current
+    var filter by rememberSaveable { mutableStateOf("Все") }
+    ScreenMockup(homeMode = organizing) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 640.dp
+            MockupPanel(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
+                if (organizing) ScreenColors.peach else ScreenColors.hero,
+                padding = if (compact) 20 else 32,
             ) {
-                MockupTabs("Участвую", "Организую", organizing)
-                val navigate = LocalMockupAction.current
-                Button(onClick = { navigate("create") }) {
-                    HomeButtonLabel("Создать соревнование", Res.drawable.mockup_create_star)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val showArtwork = maxWidth >= 740.dp
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            if (organizing) {
+                                HomeSectionTitle("Проведите соревнование по программированию")
+                                MockupCaption(
+                                    "Добавьте задачи, поделитесь кодом с участниками и следите за их результатами."
+                                )
+                                CreateCompetitionButton(
+                                    modifier = if (compact) Modifier.fillMaxWidth() else Modifier
+                                ) {
+                                    navigate("Создать соревнование")
+                                }
+                            } else {
+                                HomeSectionTitle("Присоединиться к соревнованию")
+                                MockupCaption(
+                                    "Введите код, который вам выдал преподаватель или организатор."
+                                )
+                                JoinCompetitionControls(joinable, compact)
+                            }
+                        }
+                        if (showArtwork) {
+                            if (organizing) OrganizerArtwork(Modifier.size(330.dp, 231.dp))
+                            else ContestArtwork(Modifier.size(264.dp, 219.dp))
+                            Spacer(Modifier.width(56.dp))
+                        }
+                    }
                 }
             }
         }
-        val dates =
-            listOf(
-                "Начало 15 нояб., 9:00",
-                "С 25 нояб., 9:00 до 4 дек., 18:00",
-                "До 20 нояб., 18:00",
+        HomeSectionTitle("Мои соревнования")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val options =
+                if (organizing) listOf("Все", "Активные", "Черновики", "Завершённые")
+                else listOf("Все", "Активные", "Завершённые")
+            options.forEach { option ->
+                androidx.compose.material3.FilterChip(
+                    selected = filter == option,
+                    onClick = { filter = option },
+                    label = { Text(option) },
+                )
+            }
+        }
+        val starts = listOf("25 нояб., 09:00", "1 дек., 10:00", "15 нояб., 09:00")
+        val ends = listOf("4 дек., 18:00", "3 дек., 18:00", "20 нояб., 18:00")
+        val samples = contestNames.mapIndexed { i, name ->
+            CompetitionTile(
+                name,
+                starts[i],
+                ends[i],
+                if (organizing && i == 1) 0 else listOf(24, 12, 18)[i],
+                when {
+                    i == 2 -> "Завершено"
+                    organizing && i == 1 -> "Черновик"
+                    else -> "Активно"
+                },
+                when {
+                    organizing && i == 1 -> "edit-sample:$name"
+                    organizing -> "manage:$name"
+                    else -> "competition:$name"
+                },
             )
-        HomeCompetitionCards(dates, organizing)
+        }
+        val tiles =
+            drafts.map {
+                CompetitionTile(
+                    it.name,
+                    "—",
+                    it.deadline.ifBlank { "Без срока" },
+                    if (organizing) 0 else 1,
+                    if (it.published) "Активно" else "Черновик",
+                    when {
+                        organizing && !it.published -> "edit-draft:${it.code}"
+                        organizing -> "draft:${it.code}"
+                        else -> "join-draft:${it.code}"
+                    },
+                )
+            } + samples.filter { sample -> drafts.none { it.name == sample.title } }
+        val visible = tiles.filter {
+            when (filter) {
+                "Активные" -> it.status == "Активно"
+                "Черновики" -> it.status == "Черновик"
+                "Завершённые" -> it.status == "Завершено"
+                else -> true
+            }
+        }
+        if (visible.isEmpty()) MockupCaption("Соревнований с таким статусом пока нет.")
+        HomeCompetitionCards(visible, organizing, navigate)
     }
 }
 
 @Composable
-private fun HomeCompetitionCards(dates: List<String>, organizing: Boolean) {
-    val navigate = LocalMockupAction.current
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap = 20.dp
-        val cardWidth = if (maxWidth >= 760.dp) (maxWidth - gap) / 2 else maxWidth
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            maxItemsInEachRow = 2,
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalArrangement = Arrangement.spacedBy(gap),
+private fun HomeCompetitionCards(
+    tiles: List<CompetitionTile>,
+    organizing: Boolean,
+    navigate: (String) -> Unit,
+) {
+    CompetitionGrid(tiles) { tile, modifier ->
+        CompetitionTileCard(
+            title = tile.title,
+            start = tile.start,
+            end = tile.end,
+            status = tile.status,
+            coverIndex = contestNames.indexOf(tile.title),
+            modifier = modifier,
+            participants = tile.count,
+            organizer = organizing,
         ) {
-            contestNames.forEachIndexed { index, name ->
-                val destination = if (organizing) "manage:$name" else "competition:$name"
-                MockupPanel(Modifier.width(cardWidth), padding = 18) {
-                    val badge = listOf("C", "P", "A")[index]
-                    val cover =
-                        when (badge) {
-                            "P" -> ScreenColors.peach
-                            "A" -> ScreenColors.mint
-                            else -> ScreenColors.navigation
-                        }
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .height(148.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cover)
-                            .clickable(role = Role.Button, onClickLabel = "Открыть $name") {
-                                navigate(destination)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ContestBadge(badge, Modifier.size(104.dp), markSize = 70.dp)
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(
-                            name,
-                            modifier =
-                                Modifier.clickable(role = Role.Button) { navigate(destination) },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        MockupCaption(contestDescriptions[index])
-                        MockupCaption(dates[index])
-                    }
-                    FlowRow(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (index == 2) {
-                            MockupPill("Завершилось", ScreenColors.navigation, ScreenColors.muted)
-                        } else {
-                            VerdictMockup("Активно", positive = true)
-                        }
-                        MockupButton(
-                            "Открыть",
-                            action = destination,
-                        )
-                    }
-                }
-            }
+            navigate(tile.action)
         }
+    }
+}
+
+@Composable
+internal fun CreateCompetitionButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 44.dp),
+        shape = RoundedCornerShape(8.dp),
+        colors =
+            androidx.compose.material3.ButtonDefaults.buttonColors(
+                containerColor = Color(0xFFFF8D28),
+                contentColor = Color.White,
+            ),
+        contentPadding = PaddingValues(start = 8.dp, end = 16.dp),
+    ) {
+        HomeButtonLabel("Создать соревнование", Res.drawable.mockup_join_link)
+    }
+}
+
+@Composable
+internal fun OrganizerArtwork(modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier) {
+        val scale = maxWidth / 300.dp
+        val podium =
+            listOf(
+                listOf(9, 144, 90, 54),
+                listOf(99, 105, 95, 93),
+                listOf(194, 165, 90, 33),
+                listOf(9, 192, 275, 9),
+            )
+        podium.forEachIndexed { index, (x, y, width, height) ->
+            Box(
+                Modifier.offset(x.dp * scale, y.dp * scale)
+                    .size(width.dp * scale, height.dp * scale)
+                    .background(ScreenColors.podium[index], RoundedCornerShape(6.dp * scale))
+            )
+        }
+        Image(
+            painterResource(Res.drawable.organizer_mascots),
+            null,
+            Modifier.offset(13.dp * scale, 5.dp * scale).size(273.dp * scale, 160.dp * scale),
+        )
     }
 }
 
@@ -160,7 +233,7 @@ private fun HomeSectionTitle(text: String) {
 }
 
 @Composable
-private fun JoinCompetitionControls() {
+private fun JoinCompetitionControls(joinable: List<CompetitionDraft>, compact: Boolean) {
     var code by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val navigate = LocalMockupAction.current
@@ -171,11 +244,14 @@ private fun JoinCompetitionControls() {
                 normalized.isEmpty() -> "Введите код соревнования."
                 !demoCompetitionCodePattern.matches(normalized) ->
                     "Код состоит из шести латинских букв или цифр."
-                normalized != demoCompetitionCode ->
+                normalized != demoCompetitionCode && joinable.none { it.code == normalized } ->
                     "Соревнование не найдено. Для демо введите $demoCompetitionCode."
                 else -> null
             }
-        if (error == null) navigate("competition:${contestNames.first()}")
+        if (error == null) {
+            if (normalized == demoCompetitionCode) navigate("competition:${contestNames.first()}")
+            else navigate("join-draft:$normalized")
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(
@@ -192,7 +268,10 @@ private fun JoinCompetitionControls() {
                 isError = error != null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { join() }),
-                modifier = Modifier.widthIn(max = 340.dp).width(300.dp).height(56.dp),
+                modifier =
+                    (if (compact) Modifier.fillMaxWidth() else Modifier.width(300.dp)).heightIn(
+                        min = 56.dp
+                    ),
                 placeholder = { Text("Код соревнования") },
                 singleLine = true,
                 colors =
@@ -206,7 +285,8 @@ private fun JoinCompetitionControls() {
             )
             Button(
                 onClick = ::join,
-                modifier = Modifier.height(56.dp),
+                modifier =
+                    (if (compact) Modifier.fillMaxWidth() else Modifier).heightIn(min = 56.dp),
                 shape = RoundedCornerShape(8.dp),
             ) {
                 HomeButtonLabel("Присоединиться к соревнованию", Res.drawable.mockup_join_link)
@@ -264,6 +344,22 @@ internal fun ContestArtwork(modifier: Modifier) {
         Part(Res.drawable.auth_vector1, .02f, .50f, .13f, .12f)
         Part(Res.drawable.auth_vector2, .82f, .41f, .10f, .09f)
         Part(Res.drawable.auth_vector3, .10f, .88f, .13f, .09f)
+        @Composable
+        fun LanguageMark(text: String, x: Float, y: Float, fill: Color, ink: Color) {
+            Box(
+                Modifier.offset(width * x, height * y)
+                    .background(fill, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text, color = ink, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        LanguageMark("C++", .035f, .035f, Color(0xFFFFBE85), Color(0xFF553319))
+        LanguageMark("#", .44f, .04f, Color(0xFFF6A8A5), Color(0xFF713A3B))
+        LanguageMark("P", .77f, .39f, Color(0xFFD7EAAE), Color(0xFF3B5630))
+        LanguageMark("J", .08f, .70f, Color(0xFFD6C6F7), Color(0xFF493481))
+        LanguageMark(">>", .70f, .83f, Color(0xFFB9DDF4), Color(0xFF274B73))
     }
 }
 
@@ -332,12 +428,13 @@ internal fun ContestBadge(
     badge: String,
     modifier: Modifier = Modifier.size(64.dp),
     markSize: Dp = 42.dp,
+    transparent: Boolean = false,
 ) {
     Box(
-        modifier.background(Color.White, RoundedCornerShape(14.dp)),
+        if (transparent) modifier else modifier.background(Color.White, RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        when (badge) {
+        when (if (transparent) "" else badge) {
             "P" ->
                 Box(
                     Modifier.size(markSize * 0.93f)
@@ -373,7 +470,23 @@ private fun VerdictMockup(label: String, positive: Boolean) {
 }
 
 @Composable
-internal fun MySolutionsMockup() {
+internal fun MySolutionsMockup(attempts: Map<Pair<String, String>, List<Submission>> = emptyMap()) {
+    var selected by remember { mutableStateOf<Pair<String, Submission>?>(null) }
+    selected?.let { (task, submission) ->
+        TaskSubmissionsScreen(
+            task,
+            emptyList(),
+            submission,
+            false,
+            null,
+            false,
+            { selected = null },
+            {},
+            {},
+            {},
+        )
+        return
+    }
     ScreenMockup(solutions = true) {
         MockupTitle("Мои решения")
         MockupCaption("История отправленных решений по всем соревнованиям")
@@ -389,6 +502,25 @@ internal fun MySolutionsMockup() {
             SolutionFilter("Все статусы", listOf("Зачтено", "Неверный ответ"), verdict) {
                 verdict = it
             }
+        }
+        attempts.forEach { (key, solutions) ->
+            solutions
+                .filter { solution ->
+                    (competition == null || key.first == competition) &&
+                        (language == null || solution.language?.let(::languageName) == language) &&
+                        (verdict == null ||
+                            (if (solution.verdict == 0) "Зачтено" else resultLabel(solution)) ==
+                                verdict)
+                }
+                .forEach { solution ->
+                    MockupPanel(Modifier.fillMaxWidth(), ScreenColors.card) {
+                        MockupHeading(key.second)
+                        MockupCaption(
+                            "Отправка №${solution.id} · ${solution.language?.let(::languageName).orEmpty()}"
+                        )
+                        Button(onClick = { selected = key.second to solution }) { Text("Открыть") }
+                    }
+                }
         }
         val tasks = listOf("Сумма диапазона", "Разворот массива", "Поиск элемента")
         val meta =
@@ -430,7 +562,23 @@ internal fun MySolutionsMockup() {
                     ) {
                         VerdictMockup(if (index == 1) "Неверный ответ" else "Зачтено", index != 1)
                         Text(measurements[index], style = MaterialTheme.typography.bodySmall)
-                        MockupButton("Открыть", action = "code")
+                        Button(
+                            onClick = {
+                                selected =
+                                    task to
+                                        Submission(
+                                            3 - index,
+                                            1,
+                                            verdict = if (index == 1) 1 else 0,
+                                            language = if (index == 2) 4 else 0,
+                                            submittedAt = dates[index],
+                                            timeMs = listOf(18, 24, 12)[index],
+                                            memoryKb = listOf(2458, 3174, 2150)[index],
+                                        )
+                            }
+                        ) {
+                            Text("Открыть")
+                        }
                     }
                 }
             }
@@ -479,29 +627,3 @@ private fun SolutionFilter(
 @PreviewScreenSizes @Composable private fun OrganizingHomePreview() = HomeMockup(organizing = true)
 
 @PreviewScreenSizes @Composable private fun MySolutionsPreview() = MySolutionsMockup()
-
-@Composable
-internal fun OrganizerArtwork(modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier) {
-        val scale = maxWidth / 300.dp
-        val podium =
-            listOf(
-                listOf(9, 144, 90, 54),
-                listOf(99, 105, 95, 93),
-                listOf(194, 165, 90, 33),
-                listOf(9, 192, 275, 9),
-            )
-        podium.forEachIndexed { index, (x, y, width, height) ->
-            Box(
-                Modifier.offset(x.dp * scale, y.dp * scale)
-                    .size(width.dp * scale, height.dp * scale)
-                    .background(ScreenColors.podium[index], RoundedCornerShape(6.dp * scale))
-            )
-        }
-        Image(
-            painterResource(Res.drawable.organizer_mascots),
-            null,
-            Modifier.offset(13.dp * scale, 5.dp * scale).size(273.dp * scale, 160.dp * scale),
-        )
-    }
-}

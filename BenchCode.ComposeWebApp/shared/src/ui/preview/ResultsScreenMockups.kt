@@ -99,7 +99,7 @@ private fun ParticipantsTable(teacher: Boolean, alphabetical: Boolean) {
         weights,
         rows,
         rankColumn = !alphabetical,
-        onOpen = if (teacher) ({ navigate("code") }) else null,
+        onOpen = if (teacher) ({ navigate("code:${participants[order[it]]}") }) else null,
     )
 }
 

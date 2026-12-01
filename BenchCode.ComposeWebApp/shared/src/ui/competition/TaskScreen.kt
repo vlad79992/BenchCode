@@ -272,7 +272,7 @@ private fun TaskStatement(task: TaskDetails, modifier: Modifier) {
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
-            Text(task.statementMarkdown)
+            TaskMarkdown(task.statementMarkdown)
             Text(
                 "Ограничения",
                 style = MaterialTheme.typography.titleMedium,
@@ -681,44 +681,123 @@ private fun TaskPreview(result: Submission? = null) {
 }
 
 @Composable
-internal fun TaskDemoScreen(title: String, onHome: () -> Unit, onBack: () -> Unit) {
-    var state by remember { mutableStateOf(taskPreviewState(title = title)) }
-    var showTests by remember { mutableStateOf(false) }
+internal fun TaskDemoScreen(
+    title: String,
+    onHome: () -> Unit,
+    onBack: () -> Unit,
+    details: TaskDetails? = null,
+    submissions: List<Submission> = emptyList(),
+    totalTests: Int? = null,
+    onSubmitted: (Submission) -> Unit = {},
+) {
+    var state by
+        remember(title, details) {
+            mutableStateOf(
+                if (details == null) taskPreviewState(title = title)
+                else
+                    TaskState(
+                        task = details,
+                        language = details.allowedLanguages.firstOrNull(),
+                        code = details.allowedLanguages.firstOrNull()?.let(::starterCode).orEmpty(),
+                    )
+            )
+        }
+    val drafts = remember(title) { mutableMapOf<Int, String>() }
+    val undo = remember(title) { mutableMapOf<Int, ArrayDeque<String>>() }
+    var showHistory by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Submission?>(null) }
+    fun select(language: Int) {
+        state =
+            state.copy(
+                language = language,
+                code = drafts[language] ?: starterCode(language),
+                canUndo = undo[language]?.isNotEmpty() == true,
+            )
+    }
+    val pending = (state.publicResult ?: state.result)?.takeIf { it.status == 0 }
+    LaunchedEffect(pending?.id) {
+        if (pending != null) {
+            kotlinx.coroutines.delay(750)
+            val isPublic = state.publicResult != null
+            val count = if (isPublic) state.task?.publicTests.orEmpty().size else totalTests ?: 10
+            val finished =
+                pending.copy(
+                    status = 1,
+                    verdict = 0,
+                    timeMs = 18,
+                    memoryKb = 2458,
+                    testResults = List(count) { SubmissionTestResult(verdict = 0) },
+                )
+            if (isPublic) state = state.copy(publicResult = finished, busy = false)
+            else {
+                state = state.copy(result = finished, busy = false)
+                onSubmitted(finished)
+            }
+        }
+    }
+    if (showHistory) {
+        TaskSubmissionsScreen(
+            title,
+            submissions,
+            selected,
+            false,
+            null,
+            false,
+            { if (selected == null) showHistory = false else selected = null },
+            { selected = it },
+            {},
+            {},
+        )
+        return
+    }
     TaskContent(
         state,
         onBack,
         {},
-        { state = state.copy(code = it, canUndo = true) },
-        { state = state.copy(code = starterCode(state.language ?: 0), canUndo = false) },
-        { state = state.copy(language = it, code = starterCode(it), canUndo = false) },
+        { code ->
+            state.language?.let { language ->
+                if (state.code != code) {
+                    undo.getOrPut(language) { ArrayDeque() }.addLast(state.code)
+                    drafts[language] = code
+                    select(language)
+                }
+            }
+        },
         {
-            state =
-                state.copy(
-                    result =
-                        Submission(id = 1, status = 1, verdict = 0, timeMs = 18, memoryKb = 2458)
-                )
+            state.language?.let { language ->
+                undo[language]?.removeLastOrNull()?.let { drafts[language] = it }
+                select(language)
+            }
+        },
+        ::select,
+        {
+            val language = state.language
+            if (language != null && state.code.isNotBlank() && !state.busy) {
+                val id = (submissions.maxOfOrNull { it.id } ?: 0) + 1
+                state =
+                    state.copy(
+                        busy = true,
+                        publicResult = null,
+                        result =
+                            Submission(
+                                id,
+                                status = 0,
+                                language = language,
+                                code = state.code,
+                                submittedAt = kotlin.time.Clock.System.now().toString(),
+                            ),
+                    )
+            }
         },
         {},
-        onTest = { showTests = true },
+        onTest = {
+            if (!state.busy && state.code.isNotBlank()) {
+                state = state.copy(busy = true, publicResult = Submission(0, status = 0))
+            }
+        },
         onLogo = onHome,
+        onSubmissions = { showHistory = true },
     )
-    if (showTests) {
-        AlertDialog(
-            onDismissRequest = { showTests = false },
-            title = { Text("Публичные тесты") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Демонстрация прогона. Код не запускается, результат не сохраняется.")
-                    state.task?.publicTests.orEmpty().forEachIndexed { index, test ->
-                        Text(
-                            "Тест ${index + 1} · ввод: ${test.inputText.orEmpty()} · ожидаемый вывод: ${test.expectedOutputText.orEmpty()}"
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showTests = false }) { Text("Закрыть") } },
-        )
-    }
 }
 
 private fun taskPreviewState(

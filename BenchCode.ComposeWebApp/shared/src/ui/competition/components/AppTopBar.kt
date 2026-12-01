@@ -8,17 +8,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.auth_benchcube
 import org.codebench.composewebapp.resources.ic_expand_more
+import org.codebench.composewebapp.resources.mockup_notebook
+import org.codebench.composewebapp.ui.theme.AppTheme
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
-internal fun AppTopBar(onOpenSettings: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
-        val currentMaxWidth = maxWidth
-
+internal fun AppTopBar(onOpenSettings: () -> Unit, onOpenSolutions: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -31,25 +32,8 @@ internal fun AppTopBar(onOpenSettings: () -> Unit) {
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.weight(1f))
-            if (currentMaxWidth >= 600.dp) {
-                FilterChip(
-                    selected = true,
-                    onClick = {},
-                    label = { Text("Соревнования") },
-                    border = null,
-                    colors =
-                        FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                )
-                FilterChip(
-                    selected = false,
-                    enabled = false,
-                    onClick = {},
-                    label = { Text("Мои решения") },
-                    border = null,
-                )
+            IconButton(onClick = onOpenSolutions) {
+                Icon(painterResource(Res.drawable.mockup_notebook), "Мои решения")
             }
             Surface(
                 onClick = onOpenSettings,
@@ -77,4 +61,10 @@ internal fun AppTopBar(onOpenSettings: () -> Unit) {
             }
         }
     }
+}
+
+@Preview(name = "Шапка BenchCode", widthDp = 960, showBackground = true)
+@Composable
+private fun AppTopBarPreview() {
+    AppTheme { AppTopBar(onOpenSettings = {}, onOpenSolutions = {}) }
 }

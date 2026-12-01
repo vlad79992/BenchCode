@@ -1,16 +1,15 @@
 package org.codebench.composewebapp.ui.preview
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -21,8 +20,7 @@ import androidx.compose.ui.unit.dp
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.mockup_copy
 import org.codebench.composewebapp.resources.mockup_create_star
-import org.codebench.composewebapp.ui.competition.SolutionCodeField
-import org.codebench.composewebapp.ui.competition.starterCode
+import org.codebench.composewebapp.ui.competition.*
 import org.jetbrains.compose.resources.painterResource
 
 private const val competitions = "Мои соревнования"
@@ -56,92 +54,87 @@ internal fun TeacherCompetitionsMockup() {
 }
 
 @Composable
-internal fun CreateCompetitionMockup() {
-    ScreenMockup {
-        MockupTitle("Создать соревнование", "$competitions / Создание")
-        MockupColumns(
-            left = {
-                MockupHeading("Основная информация")
-                MockupField("Название соревнования")
-                MockupField("Описание")
-                MockupField("Дата завершения", modifier = Modifier.fillMaxWidth(0.5f))
-                LimitsMockup()
-                MockupCaption("Код будет создан автоматически")
-                MockupButton("Сохранить черновик", tonal = true)
-            },
-            right = {
-                MockupHeading("Задачи")
-                MockupCaption("Добавьте задачи и тестовые данные.")
-                MockupButton("Добавить задачу", action = "task-form")
-                Spacer(Modifier.height(270.dp))
-                MockupButton("Опубликовать")
-            },
-        )
-    }
-}
-
-@Composable
-internal fun TaskFormMockup() {
-    ScreenMockup {
-        MockupTitle("Добавить задачу", "$competitions / $sprint")
-        MockupColumns(
-            left = {
-                MockupField("Название задачи")
-                MockupField(
-                    "Условие · Markdown",
-                    "Опишите условие и формат входных данных…",
-                    tall = true,
-                )
-                LimitsMockup()
-                Spacer(Modifier.height(32.dp))
-                MockupButton("Сохранить задачу")
-            },
-            right = {
-                MockupHeading("Тесты")
-                var publicTests by rememberSaveable { mutableIntStateOf(1) }
-                var hiddenTests by rememberSaveable { mutableIntStateOf(0) }
-                repeat(publicTests) { index ->
-                    key("public", index) { TestMockupFields("Публичный пример ${index + 1}") }
-                }
-                androidx.compose.material3.Button(onClick = { publicTests++ }) {
-                    Text("Добавить публичный тест")
-                }
-                repeat(hiddenTests) { index ->
-                    key("hidden", index) { TestMockupFields("Скрытый тест ${index + 1}") }
-                }
-                androidx.compose.material3.Button(onClick = { hiddenTests++ }) {
-                    Text("Добавить скрытый тест")
-                }
-                MockupCaption("Скрытые тесты недоступны студентам")
-            },
-        )
-    }
-}
-
-@Composable
-private fun TestMockupFields(title: String) {
-    Text(title)
-    MockupField("Входные данные", fileInput = true)
-    MockupField("Ожидаемый вывод", fileInput = true)
-}
-
-@Composable
-private fun LimitsMockup() {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        MockupField("Лимит времени, мс", modifier = Modifier.weight(1f))
-        MockupField("Лимит памяти, МБ", modifier = Modifier.weight(1f))
-    }
-}
-
-@Composable
-internal fun TeacherCompetitionMockup(contest: String = sprint) {
+internal fun TeacherCompetitionMockup(
+    contest: String = sprint,
+    draft: CompetitionDraft? = null,
+    onAddTask: () -> Unit = {},
+    onEditTask: (Int) -> Unit = {},
+    onDeleteTask: (Int) -> Unit = {},
+    onPublish: () -> Unit = {},
+) {
     ScreenMockup {
         MockupTitle(contest, "$competitions / Управление")
         val navigate = LocalMockupAction.current
+        if (draft != null) {
+            var pendingDelete by remember(draft.code) { mutableStateOf<Int?>(null) }
+            CopyCompetitionBanner(
+                draft.code,
+                { navigate("management-leaderboard") },
+                { navigate("edit-contest") },
+                draft.deadline,
+            )
+            if (draft.description.isNotBlank()) Text(draft.description)
+            MockupHeading("Задачи")
+            if (draft.tasks.isEmpty()) MockupCaption("Задач пока нет. Добавьте задачу с тестами.")
+            draft.tasks.forEachIndexed { index, task ->
+                MockupPanel(Modifier.fillMaxWidth(), ScreenColors.card) {
+                    MockupHeading("${index + 1} · ${task.name}")
+                    MockupCaption(
+                        task.languages.joinToString {
+                            org.codebench.composewebapp.ui.competition.languageName(it)
+                        }
+                    )
+                    MockupCaption(
+                        "Публичных тестов: ${task.publicTests.size} · Скрытых: ${task.hiddenTests.size}"
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalButton(onClick = { onEditTask(index) }) { Text("Редактировать") }
+                        if (draft.published)
+                            TextButton(onClick = { navigate("ranking") }) { Text("Решения") }
+                        if (!draft.published) {
+                            DeleteContestItemButton("Удалить задачу ${task.name}") {
+                                pendingDelete = index
+                            }
+                        }
+                    }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onAddTask) { Text("Добавить задачу") }
+                if (!draft.published) {
+                    FilledTonalButton(onClick = onPublish, enabled = draft.tasks.isNotEmpty()) {
+                        Text("Опубликовать")
+                    }
+                } else MockupPill("Активно", ScreenColors.positive, ScreenColors.positiveText)
+            }
+            pendingDelete?.let { index ->
+                AlertDialog(
+                    onDismissRequest = { pendingDelete = null },
+                    title = { Text("Удалить задачу?") },
+                    text = {
+                        Text("Задача «${draft.tasks[index].name}» и её тесты будут удалены.")
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                pendingDelete = null
+                                onDeleteTask(index)
+                            }
+                        ) {
+                            Text("Удалить")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { pendingDelete = null }) { Text("Отмена") }
+                    },
+                )
+            }
+            return@ScreenMockup
+        }
         CopyCompetitionBanner(
             code = "CPP101",
             onLeaderboard = { navigate("management-leaderboard") },
-            onEdit = { navigate("create") },
+            onEdit = { navigate("manage:$contest") },
         )
         MockupHeading("Задачи")
         taskNames.forEachIndexed { index, name ->
@@ -158,7 +151,12 @@ internal fun TeacherCompetitionMockup(contest: String = sprint) {
 
 @Suppress("DEPRECATION")
 @Composable
-private fun CopyCompetitionBanner(code: String, onLeaderboard: () -> Unit, onEdit: () -> Unit) {
+private fun CopyCompetitionBanner(
+    code: String,
+    onLeaderboard: () -> Unit,
+    onEdit: () -> Unit,
+    deadline: String? = null,
+) {
     val clipboard = LocalClipboardManager.current
     var copied by remember(code) { mutableStateOf(false) }
     MockupPanel(Modifier.fillMaxWidth(), ScreenColors.selected) {
@@ -190,7 +188,12 @@ private fun CopyCompetitionBanner(code: String, onLeaderboard: () -> Unit, onEdi
                 }
                 MockupCaption(
                     if (copied) "Код скопирован · 24 участника · до 15 декабря, 18:00"
-                    else "24 участника · до 15 декабря, 18:00"
+                    else
+                        when {
+                            deadline == null -> "24 участника · до 15 декабря, 18:00"
+                            deadline.isBlank() -> "Без срока окончания"
+                            else -> "Окончание: $deadline"
+                        }
                 )
             }
             Row(
@@ -213,55 +216,24 @@ private fun CopyCompetitionBanner(code: String, onLeaderboard: () -> Unit, onEdi
 }
 
 @Composable
-internal fun StudentCodeMockup() {
+internal fun StudentCodeMockup(student: String = "Дмитрий Иванов") {
+    val navigate = LocalMockupAction.current
+    val canGoBack = LocalMockupCanGoBack.current
     ScreenMockup {
-        MockupTitle("Дмитрий Иванов", "Участники / Сумма диапазона")
+        MockupTitle(student, "Участники / Сумма диапазона")
         MockupCaption("ИВТ01/246 · C++ · № 1042")
-        MockupColumns(
-            left = {
-                MockupHeading("Исходный код")
-                SolutionCodeField(
-                    starterCode(0)
-                        .replace(
-                            "    return 0;",
-                            "    long long a, b;\n    std::cin >> a >> b;\n    std::cout << (a + b) * (b - a + 1) / 2;\n    return 0;",
-                        ),
-                    language = 0,
-                    onEdit = {},
-                    modifier = Modifier.fillMaxWidth().height(460.dp),
-                    label = "Исходный код",
-                    readOnly = true,
-                )
-            },
-            right = {
-                MockupHeading("Результаты проверки")
-                Text(
-                    "Решение зачтено",
-                    Modifier.fillMaxWidth()
-                        .background(ScreenColors.selected, RoundedCornerShape(12.dp))
-                        .padding(16.dp),
-                )
-                listOf(
-                        "Время: 18 мс",
-                        "Память: 2,4 МБ",
-                        "Тесты: 10 / 10",
-                        "Отправлено: 25 ноября, 16:42",
-                    )
-                    .forEach { Text(it) }
-                Spacer(Modifier.height(64.dp))
-                MockupButton("К списку студентов", action = "alphabetical")
-            },
-        )
+        SolutionReviewContent(
+            demoSubmissionExamples.first().copy(id = 1042),
+            "К списку студентов",
+        ) {
+            if (canGoBack) navigate("back") else navigate("alphabetical")
+        }
     }
 }
 
 @PreviewScreenSizes
 @Composable
 private fun TeacherCompetitionsPreview() = TeacherCompetitionsMockup()
-
-@PreviewScreenSizes @Composable private fun CreateCompetitionPreview() = CreateCompetitionMockup()
-
-@PreviewScreenSizes @Composable private fun TaskFormPreview() = TaskFormMockup()
 
 @PreviewScreenSizes @Composable private fun TeacherCompetitionPreview() = TeacherCompetitionMockup()
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.codebench.composewebapp.core.files.codeFilePicker
 import org.codebench.composewebapp.resources.Res
@@ -29,10 +30,12 @@ import org.codebench.composewebapp.resources.mockup_account_arrow
 import org.codebench.composewebapp.resources.mockup_attach
 import org.codebench.composewebapp.resources.mockup_back
 import org.codebench.composewebapp.resources.mockup_logout
+import org.codebench.composewebapp.resources.mockup_notebook
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 
 internal val LocalMockupCanGoBack = staticCompositionLocalOf { false }
+internal val LocalMockupHasResults = staticCompositionLocalOf { false }
 internal val LocalMockupAction = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 internal object ScreenColors {
@@ -41,7 +44,7 @@ internal object ScreenColors {
     val purple = Color(0xFF5046C8)
     val selected = Color(0xFFD8D5FC)
     val navigation = Color(0xFFE8E7FF)
-    val hero = Color(0xFFEBEAFC)
+    val hero = Color(0xFFECEBFF)
     val card = Color(0xFFF4F3FB)
     val border = Color(0xFFDFDDED)
     val positive = Color(0xFFD9F1E2)
@@ -53,7 +56,7 @@ internal object ScreenColors {
     val medalSilver = Color(0xFF636D82)
     val medalBronze = Color(0xFF96552E)
     val pendingText = Color(0xFF794D12)
-    val peach = Color(0xFFFFE0C6)
+    val peach = Color(0xFFFFE0C4)
     val mint = Color(0xFFD9F1DC)
     val profile = Color(0xFFFFBE85)
     val podium = listOf(Color(0xFFF4AD77), Color(0xFFF7BE8F), Color(0xFFED9B66), Color(0xFFDB8757))
@@ -79,6 +82,7 @@ internal fun MockupTheme(content: @Composable () -> Unit) {
                 headlineLarge = typography.headlineLarge.copy(fontFamily = font),
                 titleLarge = typography.titleLarge.copy(fontFamily = font),
                 titleMedium = typography.titleMedium.copy(fontFamily = font),
+                bodyLarge = typography.bodyLarge.copy(fontFamily = font),
                 bodyMedium = typography.bodyMedium.copy(fontFamily = font),
                 bodySmall = typography.bodySmall.copy(fontFamily = font),
                 labelLarge = typography.labelLarge.copy(fontFamily = font),
@@ -88,64 +92,105 @@ internal fun MockupTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun ScreenMockup(solutions: Boolean = false, body: @Composable ColumnScope.() -> Unit) {
+internal fun ScreenMockup(
+    solutions: Boolean = false,
+    homeMode: Boolean? = null,
+    body: @Composable ColumnScope.() -> Unit,
+) {
     MockupTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    val goHome = LocalMockupAction.current
-                    if (LocalMockupCanGoBack.current) {
-                        IconButton(onClick = { goHome("back") }) {
-                            Icon(painterResource(Res.drawable.mockup_back), "Предыдущий экран")
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val compact = maxWidth < 640.dp
+                    Column {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .height(if (compact) 60.dp else 76.dp)
+                                .padding(horizontal = if (compact) 12.dp else 24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement =
+                                Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
+                        ) {
+                            val goHome = LocalMockupAction.current
+                            if (LocalMockupCanGoBack.current) {
+                                IconButton(onClick = { goHome("back") }) {
+                                    Icon(
+                                        painterResource(Res.drawable.mockup_back),
+                                        "Предыдущий экран",
+                                    )
+                                }
+                            }
+                            Row(
+                                Modifier.clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "На главную",
+                                ) {
+                                    goHome("home")
+                                },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
+                            ) {
+                                Image(
+                                    painterResource(Res.drawable.auth_benchcube),
+                                    null,
+                                    Modifier.size(if (compact) 32.dp else 42.dp),
+                                )
+                                Text(
+                                    "BenchCode",
+                                    style =
+                                        if (compact) MaterialTheme.typography.titleMedium
+                                        else MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (!compact && homeMode != null) {
+                                MockupTabs("Участвую", "Организую", homeMode)
+                                Spacer(Modifier.weight(1f))
+                            }
+                            IconButton(onClick = { goHome("solutions") }) {
+                                Box {
+                                    Icon(
+                                        painterResource(Res.drawable.mockup_notebook),
+                                        "Мои решения",
+                                    )
+                                    if (LocalMockupHasResults.current && !solutions) {
+                                        Box(
+                                            Modifier.align(Alignment.TopEnd)
+                                                .size(8.dp)
+                                                .background(
+                                                    ScreenColors.negativeText,
+                                                    RoundedCornerShape(50),
+                                                )
+                                        )
+                                    }
+                                }
+                            }
+                            MockupProfileMenu()
+                        }
+                        if (compact && homeMode != null) {
+                            Box(
+                                Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MockupTabs("Участвую", "Организую", homeMode)
+                            }
                         }
                     }
-                    Row(
-                        Modifier.clickable(role = Role.Button, onClickLabel = "На главную") {
-                            goHome("home")
-                        },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Image(
-                            painterResource(Res.drawable.auth_benchcube),
-                            null,
-                            Modifier.size(42.dp),
-                        )
-                        Text(
-                            "BenchCode",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MockupPill(
-                            "Соревнования",
-                            if (solutions) Color.White else ScreenColors.navigation,
-                            action = "home",
-                        )
-                        MockupPill(
-                            "Мои решения",
-                            if (solutions) ScreenColors.navigation else Color.White,
-                            action = "solutions",
-                        )
-                    }
-                    Spacer(Modifier.weight(2f))
-                    MockupProfileMenu()
                 }
                 HorizontalDivider(color = ScreenColors.border)
                 BoxWithConstraints(
-                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    Modifier.fillMaxWidth()
+                        .weight(1f)
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
                 ) {
                     Column(
                         Modifier.fillMaxWidth()
                             .padding(
                                 horizontal = if (maxWidth >= 900.dp) 64.dp else 20.dp,
-                                vertical = 28.dp,
+                                vertical = if (maxWidth < 640.dp) 16.dp else 28.dp,
                             ),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         content = body,
@@ -178,10 +223,10 @@ private fun MockupProfileMenu() {
             }
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("Соревнования преподавателя") },
+                text = { Text("Мои решения") },
                 onClick = {
                     expanded = false
-                    navigate("teacher")
+                    navigate("solutions")
                 },
             )
             DropdownMenuItem(
@@ -353,4 +398,16 @@ internal fun MockupField(
 @Composable
 internal fun MockupHeading(text: String) {
     Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+}
+
+@Preview(name = "Компоненты демо", widthDp = 1000, heightDp = 500)
+@Composable
+private fun ScreenMockupComponentsPreview() {
+    ScreenMockup(homeMode = false) {
+        MockupTitle("Мои соревнования")
+        MockupPanel(Modifier.fillMaxWidth()) {
+            MockupCaption("Управление соревнованием")
+            MockupButton("Открыть")
+        }
+    }
 }
