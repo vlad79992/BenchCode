@@ -156,7 +156,7 @@ private fun StudentCompetitionMockup(contest: String = contestNames.first()) {
             tasks.forEachIndexed { index, task ->
                 ContestMockupRow(
                     task,
-                    "C++ · 40 баллов",
+                    "C++",
                     status = statuses[index],
                     badge = badges[index],
                     destination = "task:$task",

@@ -62,8 +62,9 @@ internal fun TeacherResultsMockup(alphabetical: Boolean = false) {
 @Composable
 private fun ParticipantsTable(teacher: Boolean, alphabetical: Boolean) {
     val headers =
-        if (alphabetical) listOf("Студент", "Группа", "Решено", "Статус", "Решение")
-        else listOf("№", "Участник", "Группа", "Решено", "Время", "Память")
+        if (alphabetical) listOf("Студент", "Группа", "Тесты", "Статус", "Решение")
+        else
+            listOf("№", "Участник", "Группа", if (teacher) "Тесты" else "Решено", "Время", "Память")
     val baseWidths = if (alphabetical) tableWidths.drop(1) else tableWidths
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val rowPadding = 32

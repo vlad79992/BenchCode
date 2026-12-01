@@ -1,6 +1,5 @@
 package org.codebench.composewebapp.ui.preview
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,10 +18,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
-import org.codebench.composewebapp.core.files.coverFilePicker
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.mockup_copy
-import org.codebench.composewebapp.resources.mockup_cover
 import org.codebench.composewebapp.resources.mockup_create_star
 import org.codebench.composewebapp.ui.competition.SolutionCodeField
 import org.codebench.composewebapp.ui.competition.starterCode
@@ -70,38 +67,6 @@ internal fun CreateCompetitionMockup() {
                 MockupField("Дата завершения", modifier = Modifier.fillMaxWidth(0.5f))
                 LimitsMockup()
                 MockupCaption("Код будет создан автоматически")
-                var coverName by rememberSaveable { mutableStateOf<String?>(null) }
-                var coverError by rememberSaveable { mutableStateOf<String?>(null) }
-                val chooseCover =
-                    coverFilePicker(
-                        onSelected = {
-                            coverName = it
-                            coverError = null
-                        },
-                        onError = { coverError = it },
-                    )
-                MockupPanel(Modifier.fillMaxWidth(), ScreenColors.card) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Image(
-                            painterResource(Res.drawable.mockup_cover),
-                            null,
-                            Modifier.size(32.dp),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text("Добавить обложку", style = MaterialTheme.typography.titleMedium)
-                            MockupCaption(coverError ?: coverName ?: "PNG или JPG · 1200 × 600")
-                        }
-                        FilledTonalButton(
-                            onClick = { chooseCover?.invoke() },
-                            enabled = chooseCover != null,
-                        ) {
-                            Text("Выбрать файл")
-                        }
-                    }
-                }
                 MockupButton("Сохранить черновик", tonal = true)
             },
             right = {
@@ -128,20 +93,21 @@ internal fun TaskFormMockup() {
                     tall = true,
                 )
                 LimitsMockup()
-                Text("Проверка: сравнение вывода / custom checker")
                 Spacer(Modifier.height(32.dp))
                 MockupButton("Сохранить задачу")
             },
             right = {
                 MockupHeading("Тесты")
-                Text("Публичный пример 01")
-                MockupField("Входные данные", fileInput = true)
-                MockupField("Ожидаемый вывод", fileInput = true)
+                var publicTests by rememberSaveable { mutableIntStateOf(1) }
                 var hiddenTests by rememberSaveable { mutableIntStateOf(0) }
+                repeat(publicTests) { index ->
+                    key("public", index) { TestMockupFields("Публичный пример ${index + 1}") }
+                }
+                androidx.compose.material3.Button(onClick = { publicTests++ }) {
+                    Text("Добавить публичный тест")
+                }
                 repeat(hiddenTests) { index ->
-                    Text("Скрытый тест ${index + 1}")
-                    MockupField("Входные данные", fileInput = true)
-                    MockupField("Ожидаемый вывод", fileInput = true)
+                    key("hidden", index) { TestMockupFields("Скрытый тест ${index + 1}") }
                 }
                 androidx.compose.material3.Button(onClick = { hiddenTests++ }) {
                     Text("Добавить скрытый тест")
@@ -150,6 +116,13 @@ internal fun TaskFormMockup() {
             },
         )
     }
+}
+
+@Composable
+private fun TestMockupFields(title: String) {
+    Text(title)
+    MockupField("Входные данные", fileInput = true)
+    MockupField("Ожидаемый вывод", fileInput = true)
 }
 
 @Composable
@@ -276,7 +249,6 @@ internal fun StudentCodeMockup() {
                     )
                     .forEach { Text(it) }
                 Spacer(Modifier.height(64.dp))
-                MockupButton("Другие", action = "solutions")
                 MockupButton("К списку студентов", action = "alphabetical")
             },
         )
