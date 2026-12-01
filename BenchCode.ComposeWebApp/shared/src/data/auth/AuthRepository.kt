@@ -10,9 +10,12 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.http.parameters
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.codebench.composewebapp.core.config.getBaseUrl
 
-internal class AuthFailure(message: String) : Exception(message)
+internal class AuthFailure(message: String, val offerLogin: Boolean = false) : Exception(message)
 
 internal class AuthRepository(private val client: HttpClient) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -36,7 +39,7 @@ internal class AuthRepository(private val client: HttpClient) {
         if (!response.status.isSuccess()) {
             val message =
                 if (response.status.value in 400..401) {
-                    "Неверный электронный адрес или пароль"
+                    "Не удалось войти. Проверьте электронный адрес и пароль."
                 } else {
                     "Не удалось войти. Попробуйте ещё раз"
                 }
@@ -58,11 +61,57 @@ internal class AuthRepository(private val client: HttpClient) {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    throw AuthFailure("Аккаунт создан. Вернитесь на экран входа и войдите")
+                    throw AuthFailure(
+                        "Аккаунт создан, но автоматический вход не удался. Войдите с тем же адресом.",
+                        offerLogin = true,
+                    )
                 }
-            409 -> throw AuthFailure("Этот электронный адрес уже используется")
-            400 -> throw AuthFailure("Проверьте данные и требования к паролю")
+            409 ->
+                throw AuthFailure(
+                    "Не удалось завершить регистрацию. Если вы уже регистрировались, попробуйте войти с этим адресом.",
+                    offerLogin = true,
+                )
+            400 -> throw AuthFailure(registrationError(response.bodyAsText()))
             else -> throw AuthFailure("Не удалось зарегистрироваться. Попробуйте ещё раз")
         }
     }
+}
+
+internal fun registrationError(body: String): String {
+    val errors = runCatching {
+        (Json.parseToJsonElement(body) as? JsonObject)?.get("errors")
+    }
+        .getOrNull()
+    val descriptions =
+        when (errors) {
+            is JsonObject ->
+                errors.entries.flatMap { (key, messages) ->
+                    val localized =
+                        when (key) {
+                            "PasswordTooShort" -> "Пароль должен содержать не менее 8 символов."
+                            "PasswordRequiresUpper" -> "Добавьте заглавную латинскую букву."
+                            "PasswordRequiresLower" -> "Добавьте строчную латинскую букву."
+                            "PasswordRequiresDigit" -> "Добавьте цифру."
+                            "PasswordRequiresNonAlphanumeric" -> "Добавьте спецсимвол."
+                            else -> null
+                        }
+                    if (localized != null) listOf(localized)
+                    else
+                        (messages as? JsonArray).orEmpty().mapNotNull {
+                            (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
+                        }
+                }
+            is JsonArray ->
+                errors.mapNotNull {
+                    (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
+                }
+            else -> emptyList()
+        }
+    return descriptions
+        .filter { it.isNotBlank() }
+        .distinct()
+        .joinToString(" ")
+        .ifBlank {
+            "Не удалось зарегистрироваться. Вернитесь к предыдущему шагу и проверьте введённые данные."
+        }
 }

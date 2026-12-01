@@ -7,6 +7,8 @@ import kotlinx.serialization.Serializable
 sealed interface AppRoute : NavKey {
     @Serializable data object Login : AppRoute
 
+    @Serializable data class LoginWithEmail(val email: String) : AppRoute
+
     @Serializable data object Registration : AppRoute
 
     @Serializable

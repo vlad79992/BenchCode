@@ -5,7 +5,6 @@ import org.codebench.composewebapp.data.auth.AuthRepository
 import org.codebench.composewebapp.data.competition.CompetitionRepository
 import org.codebench.composewebapp.data.settings.UserPreferencesRepository
 import org.codebench.composewebapp.navigation.AppRoute
-import org.codebench.composewebapp.ui.theme.AppTheme
 import org.codebench.composewebapp.ui.auth.LoginScreen
 import org.codebench.composewebapp.ui.auth.RegistrationPasswordScreen
 import org.codebench.composewebapp.ui.auth.RegistrationScreen
@@ -18,6 +17,7 @@ import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionSelectio
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskViewModel
 import org.codebench.composewebapp.ui.settings.Settings
 import org.codebench.composewebapp.ui.settings.viewmodels.SettingsViewModel
+import org.codebench.composewebapp.ui.theme.AppTheme
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -31,6 +31,10 @@ val appModule = module {
 
     navigation<AppRoute.Login> {
         AppTheme { LoginScreen() }
+    }
+
+    navigation<AppRoute.LoginWithEmail> { route ->
+        AppTheme { LoginScreen(route.email) }
     }
 
     navigation<AppRoute.Registration> {

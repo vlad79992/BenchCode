@@ -12,56 +12,70 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.codebench.composewebapp.navigation.LocalNavBackStack
+import org.codebench.composewebapp.data.auth.registrationPasswordRequirements
 import org.codebench.composewebapp.navigation.AppRoute
+import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.resources.*
-import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.painterResource
 import org.codebench.composewebapp.ui.auth.viewmodels.AuthField
 import org.codebench.composewebapp.ui.auth.viewmodels.AuthState
 import org.codebench.composewebapp.ui.auth.viewmodels.AuthViewModel
+import org.codebench.composewebapp.ui.theme.AppTheme
+import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
-internal fun LoginScreen() {
+internal fun LoginScreen(initialEmail: String? = null) {
     val viewModel = koinViewModel<AuthViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
+    LaunchedEffect(initialEmail) { initialEmail?.let(viewModel::prefillEmail) }
     NavigateAfterAuth(state.authenticated)
+    LoginContent(state, viewModel::edit, viewModel::login) {
+        backstack.add(AppRoute.Registration)
+    }
+}
+
+@Composable
+private fun LoginContent(
+    state: AuthState,
+    onEdit: (AuthField, String) -> Unit,
+    onSubmit: () -> Unit,
+    onRegister: () -> Unit,
+) {
     AuthLayout("Вход", state) {
         AuthInput(
             "Электронный адрес",
             AuthField.Email,
             state,
-            viewModel,
+            onEdit,
             KeyboardType.Email,
-            viewModel::login,
+            onSubmit,
         )
         AuthInput(
             "Пароль",
             AuthField.Password,
             state,
-            viewModel,
+            onEdit,
             KeyboardType.Password,
-            viewModel::login,
+            onSubmit,
         )
         Row {
             TextButton(
                 enabled = !state.submitting,
-                onClick = { backstack.add(AppRoute.Registration) },
+                onClick = onRegister,
             ) {
                 Text("Регистрация")
             }
-            Button(enabled = !state.submitting, onClick = viewModel::login) { Text("Вход") }
+            Button(enabled = !state.submitting, onClick = onSubmit) { Text("Войти") }
         }
     }
 }
@@ -83,25 +97,37 @@ internal fun RegistrationScreen() {
             )
         }
     }
+    RegistrationContent(state, viewModel::edit, ::continueRegistration) {
+        backstack.removeAt(backstack.lastIndex)
+    }
+}
+
+@Composable
+private fun RegistrationContent(
+    state: AuthState,
+    onEdit: (AuthField, String) -> Unit,
+    onSubmit: () -> Unit,
+    onBack: () -> Unit,
+) {
     AuthLayout("Регистрация", state) {
         AuthInput(
             "Фамилия",
             AuthField.LastName,
             state,
-            viewModel,
-            onSubmit = ::continueRegistration,
+            onEdit,
+            onSubmit = onSubmit,
         )
-        AuthInput("Имя", AuthField.FirstName, state, viewModel, onSubmit = ::continueRegistration)
+        AuthInput("Имя", AuthField.FirstName, state, onEdit, onSubmit = onSubmit)
         AuthInput(
             "Электронный адрес",
             AuthField.Email,
             state,
-            viewModel,
+            onEdit,
             KeyboardType.Email,
-            ::continueRegistration,
+            onSubmit,
         )
-        Button(onClick = ::continueRegistration) { Text("Далее") }
-        TextButton(onClick = { backstack.removeAt(backstack.lastIndex) }) { Text("Назад") }
+        Button(onClick = onSubmit) { Text("Далее") }
+        TextButton(onClick = onBack) { Text("Назад") }
     }
 }
 
@@ -111,23 +137,53 @@ internal fun RegistrationPasswordScreen(profile: AppRoute.RegistrationPassword) 
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
     NavigateAfterAuth(state.authenticated)
-    val submit = { viewModel.register(profile) }
+    val submit = { if (!viewModel.state.value.offerLogin) viewModel.register(profile) }
+    RegistrationPasswordContent(
+        state,
+        viewModel::edit,
+        submit,
+        { backstack.removeAt(backstack.lastIndex) },
+    ) {
+        backstack.add(AppRoute.LoginWithEmail(profile.email))
+        while (backstack.size > 1) backstack.removeAt(0)
+    }
+}
+
+@Composable
+private fun RegistrationPasswordContent(
+    state: AuthState,
+    onEdit: (AuthField, String) -> Unit,
+    onSubmit: () -> Unit,
+    onBack: () -> Unit,
+    onLogin: () -> Unit,
+) {
     AuthLayout("Создайте пароль", state) {
-        AuthInput("Пароль", AuthField.Password, state, viewModel, KeyboardType.Password, submit)
+        AuthInput(
+            "Пароль",
+            AuthField.Password,
+            state,
+            onEdit,
+            KeyboardType.Password,
+            onSubmit,
+            hint = registrationPasswordRequirements,
+        )
         AuthInput(
             "Повторите пароль",
             AuthField.Confirmation,
             state,
-            viewModel,
+            onEdit,
             KeyboardType.Password,
-            submit,
+            onSubmit,
         )
-        Button(enabled = !state.submitting, onClick = submit) {
-            Text("Далее")
+        Button(enabled = !state.submitting && !state.offerLogin, onClick = onSubmit) {
+            Text("Зарегистрироваться")
+        }
+        if (state.offerLogin) {
+            FilledTonalButton(onClick = onLogin) { Text("Войти с этим адресом") }
         }
         TextButton(
             enabled = !state.submitting,
-            onClick = { backstack.removeAt(backstack.lastIndex) },
+            onClick = onBack,
         ) {
             Text("Назад")
         }
@@ -150,26 +206,45 @@ private fun AuthInput(
     label: String,
     field: AuthField,
     state: AuthState,
-    viewModel: AuthViewModel,
+    onEdit: (AuthField, String) -> Unit,
     keyboardType: KeyboardType = KeyboardType.Text,
     onSubmit: () -> Unit,
+    hint: String? = null,
 ) {
     val error = state.errors[field]
+    val isPassword = field == AuthField.Password || field == AuthField.Confirmation
+    var passwordVisible by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = state[field],
-        onValueChange = { viewModel.edit(field, it) },
+        onValueChange = { onEdit(field, it) },
         modifier = Modifier.widthIn(max = 344.dp).fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
         enabled = !state.submitting,
         isError = error != null,
-        supportingText = error?.let { message -> { Text(message) } },
+        supportingText = (error ?: hint)?.let { message -> { Text(message) } },
+        trailingIcon =
+            if (isPassword) {
+                {
+                    IconButton(
+                        enabled = !state.submitting,
+                        onClick = { passwordVisible = !passwordVisible },
+                    ) {
+                        Icon(
+                            painter =
+                                painterResource(
+                                    if (passwordVisible) Res.drawable.auth_visibility_off
+                                    else Res.drawable.auth_visibility
+                                ),
+                            contentDescription =
+                                if (passwordVisible) "Скрыть: $label" else "Показать: $label",
+                        )
+                    }
+                }
+            } else null,
         visualTransformation =
-            when (field) {
-                AuthField.Password,
-                AuthField.Confirmation -> PasswordVisualTransformation()
-                else -> VisualTransformation.None
-            },
+            if (isPassword && !passwordVisible) PasswordVisualTransformation()
+            else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onSubmit() }),
     )
@@ -284,9 +359,7 @@ private fun AuthIllustration(maxArtworkHeight: Dp, modifier: Modifier = Modifier
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
         ) {
-            AuthArtwork(
-                Modifier.widthIn(max = maxArtworkHeight * (486.4f / 520f)).fillMaxWidth()
-            )
+            AuthArtwork(Modifier.widthIn(max = maxArtworkHeight * (486.4f / 520f)).fillMaxWidth())
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Практика программирования",
@@ -302,4 +375,22 @@ private fun AuthIllustration(maxArtworkHeight: Dp, modifier: Modifier = Modifier
             }
         }
     }
+}
+
+@PreviewScreenSizes
+@Composable
+private fun LoginPreview() {
+    AppTheme { LoginContent(AuthState(), { _, _ -> }, {}, {}) }
+}
+
+@PreviewScreenSizes
+@Composable
+private fun RegistrationPreview() {
+    AppTheme { RegistrationContent(AuthState(), { _, _ -> }, {}, {}) }
+}
+
+@PreviewScreenSizes
+@Composable
+private fun RegistrationPasswordPreview() {
+    AppTheme { RegistrationPasswordContent(AuthState(), { _, _ -> }, {}, {}, {}) }
 }

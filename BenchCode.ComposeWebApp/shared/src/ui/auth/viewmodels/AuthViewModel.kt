@@ -7,11 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.codebench.composewebapp.data.auth.AuthFailure
-import org.codebench.composewebapp.data.auth.AuthRepository
-import org.codebench.composewebapp.data.auth.RegisterRequest
-import org.codebench.composewebapp.data.auth.emailError
-import org.codebench.composewebapp.data.auth.passwordError
+import org.codebench.composewebapp.data.auth.*
 import org.codebench.composewebapp.navigation.AppRoute
 
 internal enum class AuthField {
@@ -28,6 +24,7 @@ internal data class AuthState(
     val message: String? = null,
     val submitting: Boolean = false,
     val authenticated: Boolean = false,
+    val offerLogin: Boolean = false,
 ) {
     operator fun get(field: AuthField): String = fields[field].orEmpty()
 }
@@ -42,7 +39,15 @@ internal class AuthViewModel(private val repository: AuthRepository) : ViewModel
                 fields = it.fields + (field to value),
                 errors = it.errors - field,
                 message = null,
+                offerLogin = false,
             )
+        }
+    }
+
+    fun prefillEmail(email: String) {
+        mutableState.update { state ->
+            if (AuthField.Email in state.fields) state
+            else state.copy(fields = state.fields + (AuthField.Email to email))
         }
     }
 
@@ -72,9 +77,12 @@ internal class AuthViewModel(private val repository: AuthRepository) : ViewModel
         val current = state.value
         val password = current[AuthField.Password]
         val errors = buildMap {
-            passwordError(password)?.let { put(AuthField.Password, it) }
-            if (password != current[AuthField.Confirmation]) {
-                put(AuthField.Confirmation, "Пароли не совпадают")
+            registrationPasswordError(password)?.let { put(AuthField.Password, it) }
+            val confirmation = current[AuthField.Confirmation]
+            if (confirmation.isEmpty()) {
+                put(AuthField.Confirmation, "Повторите пароль.")
+            } else if (password != confirmation) {
+                put(AuthField.Confirmation, "Пароли не совпадают. Введите тот же пароль ещё раз.")
             }
         }
         submit(errors) {
@@ -87,7 +95,12 @@ internal class AuthViewModel(private val repository: AuthRepository) : ViewModel
     private fun submit(errors: Map<AuthField, String>, action: suspend () -> Unit) {
         if (state.value.submitting || state.value.authenticated) return
         mutableState.update {
-            it.copy(errors = errors, message = null, submitting = errors.isEmpty())
+            it.copy(
+                errors = errors,
+                message = null,
+                offerLogin = false,
+                submitting = errors.isEmpty(),
+            )
         }
         if (errors.isNotEmpty()) return
         viewModelScope.launch {
@@ -97,7 +110,9 @@ internal class AuthViewModel(private val repository: AuthRepository) : ViewModel
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: AuthFailure) {
-                mutableState.update { it.copy(message = failure.message) }
+                mutableState.update {
+                    it.copy(message = failure.message, offerLogin = failure.offerLogin)
+                }
             } catch (_: Exception) {
                 mutableState.update {
                     it.copy(message = "Не удалось связаться с сервером. Попробуйте ещё раз")
