@@ -1,11 +1,19 @@
 package org.codebench.composewebapp.ui.theme
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.manrope
 import org.jetbrains.compose.resources.Font
@@ -42,4 +50,17 @@ internal fun AppTheme(content: @Composable () -> Unit) {
             labelSmall = defaults.labelSmall.copy(fontFamily = manrope),
         )
     MaterialTheme(colorScheme = appColors, typography = typography, content = content)
+}
+
+@Preview(name = "Тема BenchCode", widthDp = 420, showBackground = true)
+@Composable
+private fun AppThemePreview() {
+    AppTheme {
+        Surface {
+            Column(Modifier.padding(24.dp)) {
+                Text("BenchCode", style = MaterialTheme.typography.headlineSmall)
+                Button(onClick = {}) { Text("Открыть") }
+            }
+        }
+    }
 }

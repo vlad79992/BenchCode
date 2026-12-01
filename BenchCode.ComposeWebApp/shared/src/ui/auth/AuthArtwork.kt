@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.auth_group
@@ -27,6 +29,7 @@ import org.codebench.composewebapp.resources.auth_vector
 import org.codebench.composewebapp.resources.auth_vector1
 import org.codebench.composewebapp.resources.auth_vector2
 import org.codebench.composewebapp.resources.auth_vector3
+import org.codebench.composewebapp.ui.theme.AppTheme
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -114,4 +117,10 @@ internal fun AuthCloudBackground(modifier: Modifier = Modifier) {
         cloud(Color(0xB0FFD7CC), 0.88f, 0.30f, 0.41f)
         cloud(Color(0x9DDCC0FA), 0.88f, 0.82f, 0.39f)
     }
+}
+
+@Preview(name = "Иллюстрация BenchCode", widthDp = 440, heightDp = 320, showBackground = true)
+@Composable
+private fun AuthArtworkPreview() {
+    AppTheme { AuthArtwork(Modifier.width(360.dp).padding(16.dp)) }
 }

@@ -17,7 +17,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import org.codebench.composewebapp.ui.theme.AppTheme
 
 private val backIcon =
     Path().apply {
@@ -95,5 +97,19 @@ private fun ToolbarButton(label: String, icon: Path, action: () -> Unit, enabled
                 )
             }
         }
+    }
+}
+
+@Preview(name = "Панель редактора", showBackground = true)
+@Composable
+private fun TaskEditorToolbarPreview() {
+    AppTheme {
+        TaskEditorToolbar(
+            onUndo = {},
+            canUndo = true,
+            onAttach = {},
+            onSubmit = {},
+            canSubmit = true,
+        )
     }
 }

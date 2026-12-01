@@ -1,8 +1,11 @@
 package org.codebench.composewebapp.ui.competition
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
@@ -11,6 +14,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import org.codebench.composewebapp.ui.theme.AppTheme
 
 private val stringsAndWords =
     """"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\b(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?)\b|\b[A-Za-z_]\w*\b"""
@@ -114,3 +120,17 @@ internal fun starterCode(language: Int): String =
         4 -> "def main():\n    pass\n\nif __name__ == \"__main__\":\n    main()\n"
         else -> ""
     }
+
+@Preview(name = "Подсветка C++", widthDp = 640, heightDp = 320, showBackground = true)
+@Composable
+private fun CodeHighlightingPreview() {
+    AppTheme {
+        SolutionCodeField(
+            starterCode(0),
+            0,
+            {},
+            Modifier.fillMaxSize().padding(16.dp),
+            readOnly = true,
+        )
+    }
+}

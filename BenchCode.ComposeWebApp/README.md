@@ -15,6 +15,21 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 - Desktop app: `./kotlin run -m desktopApp`
 - Web app: `./kotlin run -m webApp`
 
+### Previewing the screens
+
+Open this directory (the one with `project.yaml`) in Android Studio with the
+Kotlin Toolchain project support. Sync the project and open
+`androidApp/src/MainActivity.kt` in Split or Design. Choose **BenchCode —
+компьютер** (1440 dp) or **BenchCode — телефон** (390 dp). The **Interactive**
+action enables clicks without a backend. Individual previews are available in the shared screen files, including
+the competition and task editors, submissions, and leaderboard.
+The desktop variants of the editor and history previews use a wider viewport.
+
+For a full web walkthrough, run `./kotlin run -m webApp` and append `?demo` to
+the localhost URL. Use `CPP101` to open the sample competition. New competitions,
+tasks, and example submissions in this mode are held in memory until reload.
+In the authenticated app, the submission and organizer actions use the backend.
+
 ### Serving the WASM app with .NET Aspire
 
 The Aspire AppHost uses a one-shot Linux container to build Compose WASM, exports the generated files into `BenchCode.Web/wwwroot`, then starts `BenchCode.Web` as a regular .NET process. Docker Engine is required for the frontend build; the ASP.NET Core host runs on the local .NET SDK. From the repository root, run the same command on Windows, Linux/WSL, or macOS:

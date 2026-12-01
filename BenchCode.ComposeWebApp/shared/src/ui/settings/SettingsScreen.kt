@@ -21,31 +21,41 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.ui.settings.viewmodels.SettingsViewModel
+import org.codebench.composewebapp.ui.theme.AppTheme
 import org.koin.compose.viewmodel.koinViewModel
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@PreviewLightDark
 @Composable
 fun Settings() {
     val viewmodel = koinViewModel<SettingsViewModel>()
     val counter by viewmodel.counter.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
 
+    SettingsContent(
+        counter,
+        onBack = { backstack.removeAt(backstack.lastIndex) },
+        onIncrement = viewmodel::incrementCounter,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SettingsContent(counter: Int, onBack: () -> Unit, onIncrement: () -> Unit) {
+
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Center,
     ) {
-        TextButton(onClick = { backstack.removeAt(backstack.lastIndex) }) { Text("Назад") }
+        TextButton(onClick = onBack) { Text("Назад") }
         Text(
             text = "Кликов сохранено в DataStore: $counter",
-            style = MaterialTheme.typography.bodyMedium
+            style = MaterialTheme.typography.bodyMedium,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
         Button(
-            onClick = { viewmodel.incrementCounter() },
-            modifier = Modifier.width(200.dp)
+            onClick = onIncrement,
+            modifier = Modifier.width(200.dp),
         ) {
             Text("Сохранить клик")
         }
@@ -53,4 +63,10 @@ fun Settings() {
         Spacer(modifier = Modifier.height(8.dp))
         LoadingIndicator(modifier = Modifier.height(150.dp).width(150.dp))
     }
+}
+
+@PreviewLightDark
+@Composable
+private fun SettingsPreview() {
+    AppTheme { SettingsContent(counter = 3, onBack = {}, onIncrement = {}) }
 }
