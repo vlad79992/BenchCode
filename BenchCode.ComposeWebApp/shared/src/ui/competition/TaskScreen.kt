@@ -21,10 +21,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.core.files.codeFilePicker
 import org.codebench.composewebapp.data.competition.*
 import org.codebench.composewebapp.navigation.AppRoute
+import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.auth_benchcube
 import org.codebench.composewebapp.resources.jetbrains_mono_regular
@@ -592,13 +592,68 @@ private fun TaskPreview(result: Submission? = null) {
     }
 }
 
+@Composable
+internal fun TaskDemoScreen(title: String, onHome: () -> Unit, onBack: () -> Unit) {
+    var state by remember { mutableStateOf(taskPreviewState(title = title)) }
+    var showTests by remember { mutableStateOf(false) }
+    TaskContent(
+        state,
+        onBack,
+        {},
+        { state = state.copy(code = it, canUndo = true) },
+        { state = state.copy(code = starterCode(state.language ?: 0), canUndo = false) },
+        { state = state.copy(language = it, code = starterCode(it), canUndo = false) },
+        {
+            state =
+                state.copy(
+                    result =
+                        Submission(id = 1, status = 1, verdict = 0, timeMs = 18, memoryKb = 2458)
+                )
+        },
+        {},
+        onTest = { showTests = true },
+        onLogo = onHome,
+    )
+    if (showTests) {
+        AlertDialog(
+            onDismissRequest = { showTests = false },
+            title = { Text("Публичные тесты") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Демонстрация прогона. Код не запускается, результат не сохраняется.")
+                    state.task?.publicTests.orEmpty().forEachIndexed { index, test ->
+                        Text(
+                            "Тест ${index + 1} · ввод: ${test.inputText.orEmpty()} · ожидаемый вывод: ${test.expectedOutputText.orEmpty()}"
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTests = false }) { Text("Закрыть") } },
+        )
+    }
+}
 
-private fun taskPreviewState(result: Submission? = null): TaskState {
-    val statement =
-        "Даны два целых числа a и b. Выведите сумму всех целых чисел от a до b включительно."
-    val example = PublicExample("3 7", "25")
+private fun taskPreviewState(
+    result: Submission? = null,
+    title: String = "Сумма диапазона",
+): TaskState {
+    val (statement, example) =
+        when (title) {
+            "Разворот массива" ->
+                "Выведите элементы массива в обратном порядке. В первой строке дано число элементов, во второй — сами элементы." to
+                    PublicExample("3\n1 2 3", "3 2 1")
+            "Поиск элемента" ->
+                "В первой строке дано количество элементов и искомое число, во второй — массив. Выведите индекс первого совпадения, считая с нуля, или −1." to
+                    PublicExample("4 7\n3 7 8 7", "1")
+            "Числа Фибоначчи" ->
+                "По номеру n выведите n-е число Фибоначчи. F(0) = 0, F(1) = 1." to
+                    PublicExample("7", "13")
+            else ->
+                "Даны два целых числа a и b. Выведите сумму всех целых чисел от a до b включительно." to
+                    PublicExample("3 7", "25")
+        }
     return TaskState(
-        task = TaskDetails("Сумма диапазона", statement, 1000, 256, listOf(0, 1, 2, 3, 4), listOf(example)),
+        task = TaskDetails(title, statement, 1000, 256, listOf(0, 1, 2, 3, 4), listOf(example)),
         language = 0,
         code = starterCode(0),
         result = result,
