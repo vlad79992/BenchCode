@@ -6,8 +6,8 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.codebench.composewebapp.data.auth.AuthRepository
 import org.codebench.composewebapp.core.config.getBaseUrl
+import org.codebench.composewebapp.data.auth.AuthRepository
 
 @Serializable
 internal data class CompetitionSummary(
@@ -16,9 +16,21 @@ internal data class CompetitionSummary(
     val description: String? = null,
     val status: Int? = null,
     val deadline: String? = null,
+    val permission: Int? = null,
+    val defaultTimeLimitMs: Int = 1000,
+    val defaultMemoryLimitMb: Int = 256,
+    val createdAt: String? = null,
 )
 
-@Serializable internal data class TaskSummary(val id: Int, val name: String, val status: String)
+@Serializable
+internal data class TaskSummary(
+    val id: Int,
+    val name: String,
+    val status: String,
+    val orderNo: Int = 0,
+    val allowedLanguages: List<Int> = emptyList(),
+    val publicTestsCount: Int = 0,
+)
 
 @Serializable
 internal data class PublicExample(
@@ -46,6 +58,22 @@ internal data class Submission(
     val compilerOutput: String? = null,
     val isLate: Boolean = false,
     val testResults: List<SubmissionTestResult> = emptyList(),
+    val language: Int? = null,
+    val submittedAt: String? = null,
+    val code: String? = null,
+    val competitionId: String? = null,
+    val taskId: Int? = null,
+)
+
+@Serializable internal data class CompetitionLeaderboard(val rows: List<CompetitionRank>)
+
+@Serializable
+internal data class CompetitionRank(
+    val place: Int,
+    val userId: String,
+    val solvedTasks: Int,
+    val timeMs: Int,
+    val memoryKb: Int,
 )
 
 @Serializable internal data class SubmissionTestResult(val verdict: Int)
@@ -55,13 +83,17 @@ internal data class Submission(
 @Serializable private data class SubmitRequest(val language: Int, val code: String)
 
 @Serializable
-private data class CreateCompetitionRequest(
+internal data class CreateCompetitionRequest(
     val name: String,
+    val description: String? = null,
+    val deadline: String? = null,
     val weightTime: Double = 0.5,
     val weightMemory: Double = 0.5,
     val defaultTimeLimitMs: Int = 1000,
     val defaultMemoryLimitMb: Int = 256,
 )
+
+@Serializable private data class PublicTestStatus(val status: String)
 
 @Serializable private data class ApiError(val message: String? = null)
 
@@ -93,13 +125,39 @@ internal class CompetitionRepository(
     suspend fun submission(id: String, taskId: Int, submissionId: Int): Submission =
         request("${path(id)}/$taskId/submissions/$submissionId")
 
+    suspend fun leaderboard(id: String): CompetitionLeaderboard =
+        request("/competitions/${id.encodeURLPathPart()}/leaderboard")
+
+    suspend fun mySubmissions(page: Int): List<Submission> = request("/me/submissions?page=$page")
+
+    suspend fun myTaskSubmissions(id: String, taskId: Int, page: Int): List<Submission> =
+        request(
+            "/me/submissions?competitionId=${id.encodeURLQueryComponent()}&taskId=$taskId&page=$page"
+        )
+
+    suspend fun testPublic(id: String, taskId: Int, language: Int, code: String) {
+        request<PublicTestStatus>(
+            "${path(id)}/$taskId/test",
+            json.encodeToString(SubmitRequest(language, code)),
+        )
+    }
+
     private fun path(id: String) = "/competitions/${id.encodeURLPathPart()}/tasks"
 
-    private suspend inline fun <reified T> request(path: String, body: String? = null): T {
+    private suspend inline fun <reified T> request(path: String, body: String? = null): T =
+        json.decodeFromString(
+            checkedResponse(path, if (body == null) HttpMethod.Get else HttpMethod.Post, body)
+        )
+
+    private suspend fun checkedResponse(
+        path: String,
+        verb: HttpMethod,
+        body: String? = null,
+    ): String {
         val token = auth.session?.accessToken ?: error("Войдите в BenchCode заново")
         val response =
             client.request("${getBaseUrl()}/api$path") {
-                method = if (body == null) HttpMethod.Get else HttpMethod.Post
+                method = verb
                 bearerAuth(token)
                 if (body != null) {
                     contentType(ContentType.Application.Json)
@@ -120,6 +178,6 @@ internal class CompetitionRepository(
                     }
             )
         }
-        return json.decodeFromString(text)
+        return text
     }
 }

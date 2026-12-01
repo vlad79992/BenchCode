@@ -21,6 +21,12 @@ internal data class TaskState(
     val result: Submission? = null,
     val busy: Boolean = false,
     val error: String? = null,
+    val publicTestRequested: Boolean = false,
+    val publicResult: Submission? = null,
+    val submissions: List<Submission>? = null,
+    val submissionPage: Int = 0,
+    val hasMoreSubmissions: Boolean = false,
+    val openedSubmission: Submission? = null,
 )
 
 internal class TaskViewModel(
@@ -81,6 +87,44 @@ internal class TaskViewModel(
             mutableState.update { it.copy(result = submitted) }
             refreshUntilFinished(submitted)
         }
+    }
+
+    fun testPublic() {
+        val current = state.value
+        val language = current.language ?: return
+        if (current.code.isBlank() || current.busy) return
+        runRequest {
+            repository.testPublic(competitionId, taskId, language, current.code)
+            mutableState.update { it.copy(publicTestRequested = true) }
+        }
+    }
+
+    fun dismissPublicTestMessage() {
+        mutableState.update { it.copy(publicTestRequested = false) }
+    }
+
+    fun loadSubmissions(reset: Boolean = false) = runRequest {
+        val page = if (reset) 1 else state.value.submissionPage + 1
+        val submissions = repository.myTaskSubmissions(competitionId, taskId, page)
+        mutableState.update {
+            it.copy(
+                submissions =
+                    if (reset) submissions
+                    else (it.submissions.orEmpty() + submissions).distinctBy(Submission::id),
+                submissionPage = page,
+                hasMoreSubmissions = submissions.size == 20,
+                openedSubmission = null,
+            )
+        }
+    }
+
+    fun openSubmission(submission: Submission) = runRequest {
+        val details = repository.submission(competitionId, taskId, submission.id)
+        mutableState.update { it.copy(openedSubmission = details) }
+    }
+
+    fun closeSubmission() {
+        mutableState.update { it.copy(openedSubmission = null) }
     }
 
     fun refresh() {

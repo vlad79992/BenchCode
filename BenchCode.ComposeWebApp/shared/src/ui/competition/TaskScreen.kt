@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
@@ -40,6 +41,42 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
     val viewModel = koinViewModel<TaskViewModel> { parametersOf(route) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
+    var showSubmissions by rememberSaveable { mutableStateOf(false) }
+    if (showSubmissions) {
+        LaunchedEffect(viewModel, state.task) {
+            if (state.task != null && state.submissions == null && !state.busy) {
+                viewModel.loadSubmissions(reset = true)
+            }
+        }
+        TaskSubmissionsScreen(
+            title = state.task?.name.orEmpty(),
+            submissions = state.submissions,
+            selected = state.openedSubmission,
+            busy = state.busy,
+            error = state.error,
+            hasMore = state.hasMoreSubmissions,
+            onBack = {
+                if (state.openedSubmission != null) viewModel.closeSubmission()
+                else showSubmissions = false
+            },
+            onOpen = viewModel::openSubmission,
+            onLoadMore = { viewModel.loadSubmissions() },
+            onRetry = { viewModel.loadSubmissions(reset = true) },
+        )
+        return
+    }
+    if (state.publicTestRequested) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissPublicTestMessage,
+            title = { Text("Публичные тесты") },
+            text = {
+                Text("Запрос принят. Сервер пока не возвращает результаты публичных тестов.")
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissPublicTestMessage) { Text("Закрыть") }
+            },
+        )
+    }
     TaskContent(
         state,
         { backstack.removeAt(backstack.lastIndex) },
@@ -49,6 +86,11 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
         viewModel::select,
         viewModel::submit,
         viewModel::refresh,
+        onTest = viewModel::testPublic,
+        onSubmissions = {
+            viewModel.loadSubmissions(reset = true)
+            showSubmissions = true
+        },
     )
 }
 
@@ -64,6 +106,7 @@ private fun TaskContent(
     onRefresh: () -> Unit,
     onTest: (() -> Unit)? = null,
     onLogo: (() -> Unit)? = null,
+    onSubmissions: (() -> Unit)? = null,
 ) {
     TaskScreenTheme {
         CompetitionPage(null, "К задачам", onBack, onLogo) { mobileEditorHeight ->
@@ -72,11 +115,22 @@ private fun TaskContent(
                 task != null -> {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         TextButton(onClick = onBack) { Text("←  К задачам") }
-                        Text(
-                            task.name,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                task.name,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (onSubmissions != null) {
+                                OutlinedButton(onClick = onSubmissions, enabled = !state.busy) {
+                                    Text("Мои решения")
+                                }
+                            }
+                        }
                     }
                     if (mobileEditorHeight == null) {
                         Row(
@@ -141,9 +195,10 @@ internal fun CompetitionPage(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val desktopTask = label == null && maxWidth >= 896.dp && maxHeight >= 500.dp
             val pageScroll =
-                if (desktopTask) Modifier else Modifier.verticalScroll(rememberScrollState())
+                if (desktopTask) Modifier
+                else Modifier.imePadding().verticalScroll(rememberScrollState())
             val mobileEditorHeight =
-                if (desktopTask) null else (maxHeight * 0.55f).coerceIn(220.dp, 460.dp)
+                if (desktopTask) null else (maxHeight * 0.44f).coerceIn(220.dp, 420.dp)
             Column(
                 Modifier.fillMaxSize()
                     .then(pageScroll)
@@ -351,7 +406,7 @@ private fun TaskEditor(
                 }
                 TaskEditorToolbar(onUndo, state.canUndo, openFile, onSubmit, canSubmit)
             }
-            val result = state.result
+            val result = state.publicResult ?: state.result
             val overlap = if (result != null && result.status != 0) (-8).dp else 12.dp
             Column(
                 modifier =
@@ -369,32 +424,39 @@ private fun TaskEditor(
                 when {
                     state.busy && result == null -> VerificationPending()
                     result?.status == 0 ->
-                        VerificationPending(onRefresh = onRefresh, refreshing = state.busy)
+                        VerificationPending(
+                            onRefresh = onRefresh.takeUnless { state.publicResult != null },
+                            refreshing = state.busy,
+                        )
                     result != null -> {
                         val resultSize =
-                            if (editorHeight == null) {
-                                Modifier.heightIn(max = 180.dp)
+                            if (editorHeight == null)
+                                Modifier.heightIn(max = 168.dp)
                                     .verticalScroll(rememberScrollState())
-                            } else Modifier
-                        Box(resultSize) { VerificationResult(result, onBack) }
+                            else Modifier
+                        Box(resultSize) {
+                            if (state.publicResult != null) PublicTestResult(result)
+                            else VerificationResult(result, onBack)
+                        }
                     }
-                    else ->
-                        FlowRow(
-                            Modifier.align(Alignment.End),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            if (onTest != null) {
-                                OutlinedButton(
-                                    onClick = onTest,
-                                    enabled = canSubmit && task.publicTests.isNotEmpty(),
-                                ) {
-                                    Text("Тестировать")
-                                }
-                            }
-                            Button(onClick = onSubmit, enabled = canSubmit) {
-                                Text("Отправить решение")
+                }
+                if (!state.busy && result?.status != 0) {
+                    FlowRow(
+                        Modifier.align(Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (onTest != null) {
+                            OutlinedButton(
+                                onClick = onTest,
+                                enabled = canSubmit && task.publicTests.isNotEmpty(),
+                            ) {
+                                Text("Тестировать")
                             }
                         }
+                        Button(onClick = onSubmit, enabled = canSubmit) {
+                            Text("Отправить решение")
+                        }
+                    }
                 }
             }
             fileError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -472,6 +534,32 @@ private fun VerificationPending(onRefresh: (() -> Unit)? = null, refreshing: Boo
 }
 
 @Composable
+private fun PublicTestResult(result: Submission) {
+    val total = result.testResults.size
+    val passed = result.testResults.count { it.verdict == 0 }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color =
+            if (passed == total) acceptedResultBackground
+            else MaterialTheme.colorScheme.errorContainer,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Публичные тесты",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Text("Пройдено $passed из $total тестов")
+            Text(
+                "Демонстрационный результат. В историю решений не добавляется.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
 private fun VerificationResult(result: Submission, onBack: () -> Unit) {
     val accepted = result.status == 1 && result.verdict == 0
     val metrics = buildList {
@@ -540,7 +628,7 @@ private fun VerificationResult(result: Submission, onBack: () -> Unit) {
     }
 }
 
-private fun languageName(language: Int): String =
+internal fun languageName(language: Int): String =
     when (language) {
         0 -> "C++"
         1 -> "C#"
@@ -550,7 +638,7 @@ private fun languageName(language: Int): String =
         else -> "Язык $language"
     }
 
-private fun resultLabel(result: Submission): String =
+internal fun resultLabel(result: Submission): String =
     when (result.status) {
         0 -> "Тестируется"
         1 ->
