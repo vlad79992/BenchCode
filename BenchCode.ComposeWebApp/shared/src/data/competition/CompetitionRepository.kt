@@ -93,6 +93,26 @@ internal data class CreateCompetitionRequest(
     val defaultMemoryLimitMb: Int = 256,
 )
 
+@Serializable
+internal data class CreateTaskRequest(
+    val name: String,
+    val orderNo: Int,
+    val statementMarkdown: String,
+    val timeLimitMs: Int,
+    val memoryLimitMb: Int,
+    val allowedLanguages: List<Int>,
+    val tests: List<CreateTestRequest>,
+    val checker: Int = 0,
+)
+
+@Serializable
+internal data class CreateTestRequest(
+    val orderNo: Int,
+    val isPublic: Boolean,
+    val inputText: String,
+    val expectedOutputText: String,
+)
+
 @Serializable private data class PublicTestStatus(val status: String)
 
 @Serializable private data class ApiError(val message: String? = null)
@@ -109,8 +129,19 @@ internal class CompetitionRepository(
     suspend fun myCompetitions(scope: String): List<CompetitionSummary> =
         request("/me/competitions?scope=$scope")
 
-    suspend fun create(name: String): CompetitionSummary =
-        request("/competitions", json.encodeToString(CreateCompetitionRequest(name)))
+    suspend fun create(draft: CreateCompetitionRequest): CompetitionSummary =
+        request("/competitions", json.encodeToString(draft))
+
+    suspend fun createTask(id: String, task: CreateTaskRequest): TaskSummary =
+        request(path(id), json.encodeToString(task))
+
+    suspend fun publish(id: String) {
+        checkedResponse("/competitions/${id.encodeURLPathPart()}/publish", HttpMethod.Post)
+    }
+
+    suspend fun deleteTask(id: String, taskId: Int) {
+        checkedResponse("${path(id)}/$taskId", HttpMethod.Delete)
+    }
 
     suspend fun competition(id: String): CompetitionSummary =
         request("/competitions/${id.encodeURLPathPart()}")

@@ -479,3 +479,29 @@ private fun SolutionFilter(
 @PreviewScreenSizes @Composable private fun OrganizingHomePreview() = HomeMockup(organizing = true)
 
 @PreviewScreenSizes @Composable private fun MySolutionsPreview() = MySolutionsMockup()
+
+@Composable
+internal fun OrganizerArtwork(modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier) {
+        val scale = maxWidth / 300.dp
+        val podium =
+            listOf(
+                listOf(9, 144, 90, 54),
+                listOf(99, 105, 95, 93),
+                listOf(194, 165, 90, 33),
+                listOf(9, 192, 275, 9),
+            )
+        podium.forEachIndexed { index, (x, y, width, height) ->
+            Box(
+                Modifier.offset(x.dp * scale, y.dp * scale)
+                    .size(width.dp * scale, height.dp * scale)
+                    .background(ScreenColors.podium[index], RoundedCornerShape(6.dp * scale))
+            )
+        }
+        Image(
+            painterResource(Res.drawable.organizer_mascots),
+            null,
+            Modifier.offset(13.dp * scale, 5.dp * scale).size(273.dp * scale, 160.dp * scale),
+        )
+    }
+}

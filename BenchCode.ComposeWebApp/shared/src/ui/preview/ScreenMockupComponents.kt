@@ -56,6 +56,7 @@ internal object ScreenColors {
     val peach = Color(0xFFFFE0C6)
     val mint = Color(0xFFD9F1DC)
     val profile = Color(0xFFFFBE85)
+    val podium = listOf(Color(0xFFF4AD77), Color(0xFFF7BE8F), Color(0xFFED9B66), Color(0xFFDB8757))
 }
 
 @Composable

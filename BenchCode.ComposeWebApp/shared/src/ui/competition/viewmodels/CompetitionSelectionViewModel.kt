@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.codebench.composewebapp.data.competition.CompetitionRepository
 import org.codebench.composewebapp.data.competition.CompetitionSummary
+import org.codebench.composewebapp.data.competition.CreateCompetitionRequest
 
 internal data class CompetitionsState(
     val scope: String = "joined",
@@ -72,33 +73,41 @@ internal class CompetitionSelectionViewModel(private val repository: Competition
         viewModelScope.launch {
             try {
                 val items = repository.myCompetitions(scope)
-                mutableCompetitions.value =
-                    mutableCompetitions.value.copy(items = items, loading = false)
+                if (mutableCompetitions.value.scope == scope) {
+                    mutableCompetitions.value =
+                        mutableCompetitions.value.copy(items = items, loading = false)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                mutableCompetitions.value =
-                    mutableCompetitions.value.copy(
-                        loading = false,
-                        error = failure.message ?: "Не удалось загрузить соревнования",
-                    )
+                if (mutableCompetitions.value.scope == scope) {
+                    mutableCompetitions.value =
+                        mutableCompetitions.value.copy(
+                            loading = false,
+                            error = failure.message ?: "Не удалось загрузить соревнования",
+                        )
+                }
             }
         }
     }
 
-    fun create(name: String, onCreated: () -> Unit) {
+    @Suppress("UNUSED_PARAMETER")
+    fun create(name: String, onCreated: () -> Unit) = create(CreateCompetitionRequest(name))
+
+    fun create(draft: CreateCompetitionRequest) {
+        if (state.value.loading) return
+        mutableState.value = JoinState(loading = true)
         viewModelScope.launch {
             try {
-                repository.create(name)
-                loadCompetitions()
-                onCreated()
+                val created = repository.create(draft)
+                if (competitions.value.scope == "owned") loadCompetitions()
+                else selectScope("owned")
+                mutableState.value = JoinState(competitionId = created.id)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                mutableCompetitions.value =
-                    mutableCompetitions.value.copy(
-                        error = failure.message ?: "Не удалось создать соревнование"
-                    )
+                mutableState.value =
+                    JoinState(error = failure.message ?: "Не удалось создать соревнование")
             }
         }
     }
