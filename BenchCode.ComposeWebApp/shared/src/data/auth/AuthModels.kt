@@ -9,6 +9,7 @@ internal data class RegisterRequest(
     val lastName: String,
     val email: String,
     val password: String,
+    val userName: String,
 )
 
 @Serializable internal data class AuthSession(@SerialName("access_token") val accessToken: String)

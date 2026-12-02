@@ -25,7 +25,7 @@ internal class AuthRepository(private val client: HttpClient) {
     suspend fun login(email: String, password: String) {
         val response =
             client.submitForm(
-                url = "${getBaseUrl()}/connect/token",
+                url = "${getBaseUrl()}/auth/authorization/token",
                 formParameters =
                     parameters {
                         append("grant_type", "password")
@@ -50,7 +50,7 @@ internal class AuthRepository(private val client: HttpClient) {
 
     suspend fun register(request: RegisterRequest) {
         val response =
-            client.post("${getBaseUrl()}/api/users/register") {
+            client.post("${getBaseUrl()}/auth/users/register") {
                 contentType(ContentType.Application.Json)
                 setBody(json.encodeToString(request))
             }

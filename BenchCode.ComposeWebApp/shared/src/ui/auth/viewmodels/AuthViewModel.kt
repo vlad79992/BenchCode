@@ -87,7 +87,13 @@ internal class AuthViewModel(private val repository: AuthRepository) : ViewModel
         }
         submit(errors) {
             repository.register(
-                RegisterRequest(profile.firstName, profile.lastName, profile.email, password)
+                RegisterRequest(
+                    firstName = profile.firstName,
+                    lastName = profile.lastName,
+                    email = profile.email,
+                    password = password,
+                    userName = profile.email,
+                )
             )
         }
     }
