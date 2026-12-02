@@ -68,6 +68,15 @@ var gateway = builder.AddDotnetProject("gateway", "../BenchCode.Gateway/BenchCod
     .WithReference(competitionService)
     .WithEnvironment("OpenIddict__Issuer", authIssuer)
     .WaitForCompletion(composeWasmBuild);
+gateway.WithEndpoint("https", endpoint =>
+{
+    endpoint.Port = 7443;
+    endpoint.TargetPort = 7231;
+    endpoint.TargetHost = "0.0.0.0";
+    endpoint.IsProxied = false;
+    endpoint.IsExternal = true;
+});
+gateway.WithEndpoint("http", endpoint => endpoint.IsExternal = false);
 authService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
 competitionService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
 

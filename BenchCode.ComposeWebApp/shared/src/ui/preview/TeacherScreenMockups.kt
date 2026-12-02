@@ -223,7 +223,7 @@ internal fun StudentCodeMockup(student: String = "Дмитрий Иванов") 
         MockupTitle(student, "Участники / Сумма диапазона")
         MockupCaption("ИВТ01/246 · C++ · № 1042")
         SolutionReviewContent(
-            demoSubmissionExamples.first().copy(id = 1042),
+            demoSubmissionExamples.first().copy(id = "1042"),
             "К списку студентов",
         ) {
             if (canGoBack) navigate("back") else navigate("alphabetical")

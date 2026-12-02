@@ -61,7 +61,7 @@ internal fun AllSubmissionsScreen(onBack: () -> Unit) {
                 val taskId = submission.taskId
                 selected =
                     if (competitionId != null && taskId != null)
-                        repository.submission(competitionId, taskId, submission.id)
+                        repository.submission(submission.id)
                     else submission
             }
         },

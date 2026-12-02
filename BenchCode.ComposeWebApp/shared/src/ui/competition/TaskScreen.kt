@@ -664,13 +664,13 @@ private fun TaskScreenPreview() {
 @PreviewScreenSizes
 @Composable
 private fun TaskPendingPreview() {
-    TaskPreview(Submission(id = 1, status = 0))
+    TaskPreview(Submission(id = "1", status = 0))
 }
 
 @PreviewScreenSizes
 @Composable
 private fun TaskResultPreview() {
-    TaskPreview(Submission(id = 1, status = 1, verdict = 0, timeMs = 12, memoryKb = 128))
+    TaskPreview(Submission(id = "1", status = 1, verdict = 0, timeMs = 12, memoryKb = 128))
 }
 
 @Composable
@@ -773,7 +773,7 @@ internal fun TaskDemoScreen(
         {
             val language = state.language
             if (language != null && state.code.isNotBlank() && !state.busy) {
-                val id = (submissions.maxOfOrNull { it.id } ?: 0) + 1
+                val id = (submissions.size + 1).toString()
                 state =
                     state.copy(
                         busy = true,
@@ -792,7 +792,7 @@ internal fun TaskDemoScreen(
         {},
         onTest = {
             if (!state.busy && state.code.isNotBlank()) {
-                state = state.copy(busy = true, publicResult = Submission(0, status = 0))
+                state = state.copy(busy = true, publicResult = Submission("public-check", status = 0))
             }
         },
         onLogo = onHome,

@@ -249,8 +249,8 @@ private fun TaskSubmissionsPreview() {
         TaskSubmissionsScreen(
             "Сумма диапазона",
             listOf(
-                Submission(3, 1, verdict = 0, language = 0, timeMs = 18, memoryKb = 2458),
-                Submission(2, 1, verdict = 1, language = 0),
+                Submission("3", 1, verdict = 0, language = 0, timeMs = 18, memoryKb = 2458),
+                Submission("2", 1, verdict = 1, language = 0),
             ),
             null,
             false,

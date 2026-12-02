@@ -67,6 +67,6 @@ val appModule = module {
     }
 
     navigation<AppRoute.CompetitionMainScreen> { route ->
-        CompetitionMainScreen(competitionId = route.competitionId)
+        CompetitionMainScreen(competitionId = route.competitionId, isOwner = route.isOwner)
     }
 }

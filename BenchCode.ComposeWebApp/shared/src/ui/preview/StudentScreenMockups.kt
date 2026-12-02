@@ -567,7 +567,7 @@ internal fun MySolutionsMockup(attempts: Map<Pair<String, String>, List<Submissi
                                 selected =
                                     task to
                                         Submission(
-                                            3 - index,
+                                            (3 - index).toString(),
                                             1,
                                             verdict = if (index == 1) 1 else 0,
                                             language = if (index == 2) 4 else 0,

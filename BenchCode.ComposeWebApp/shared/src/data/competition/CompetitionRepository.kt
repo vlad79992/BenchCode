@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.codebench.composewebapp.core.config.getBaseUrl
@@ -15,20 +16,20 @@ internal data class CompetitionSummary(
     val name: String,
     val description: String? = null,
     val status: Int? = null,
-    val deadline: String? = null,
+    @SerialName("endTime") val deadline: String? = null,
     val permission: Int? = null,
     val defaultTimeLimitMs: Int = 1000,
     val defaultMemoryLimitMb: Int = 256,
-    val createdAt: String? = null,
+    @SerialName("versionCreatedAt") val createdAt: String? = null,
 )
 
 @Serializable
 internal data class TaskSummary(
-    val id: Int,
+    val id: String,
     val name: String,
     val status: String,
     val orderNo: Int = 0,
-    val allowedLanguages: List<Int> = emptyList(),
+    val allowedLanguages: List<Int> = listOf(0, 1, 2),
     val publicTestsCount: Int = 0,
 )
 
@@ -50,7 +51,7 @@ internal data class TaskDetails(
 
 @Serializable
 internal data class Submission(
-    val id: Int,
+    val id: String,
     val status: Int,
     val verdict: Int? = null,
     val timeMs: Int? = null,
@@ -62,7 +63,7 @@ internal data class Submission(
     val submittedAt: String? = null,
     val code: String? = null,
     val competitionId: String? = null,
-    val taskId: Int? = null,
+    val taskId: String? = null,
 )
 
 @Serializable internal data class CompetitionLeaderboard(val rows: List<CompetitionRank>)
@@ -77,10 +78,6 @@ internal data class CompetitionRank(
 )
 
 @Serializable internal data class SubmissionTestResult(val verdict: Int)
-
-@Serializable private data class JoinRequest(val code: String)
-
-@Serializable private data class SubmitRequest(val language: Int, val code: String)
 
 @Serializable
 internal data class CreateCompetitionRequest(
@@ -113,9 +110,139 @@ internal data class CreateTestRequest(
     val expectedOutputText: String,
 )
 
-@Serializable private data class PublicTestStatus(val status: String)
-
 @Serializable private data class ApiError(val message: String? = null)
+
+@Serializable
+private data class CreateCompetitionApiRequest(
+    val name: String,
+    val description: String?,
+    val endTime: String?,
+)
+
+@Serializable
+private data class CreateTaskApiRequest(
+    val name: String,
+    val orderNo: Int,
+    val description: String,
+    val timeLimitMs: Int,
+    val memoryLimitMb: Int,
+)
+
+@Serializable
+private data class CreateTestApiRequest(
+    val orderNo: Int,
+    val isPublic: Boolean,
+    val input: String,
+    val expected: String,
+)
+
+@Serializable
+private data class TaskApiResponse(
+    val id: String,
+    val name: String,
+    val orderNo: Int,
+    val description: String? = null,
+    val timeLimitMs: Int,
+    val memoryLimitMb: Int,
+    val isArchived: Boolean,
+)
+
+@Serializable
+private data class TestApiResponse(
+    val id: String,
+    val taskId: String,
+    val orderNo: Int,
+    val isPublic: Boolean,
+    val input: String,
+    val expected: String,
+)
+
+@Serializable
+private data class TaskCreatedApiResponse(
+    val id: String,
+    val orderNo: Int,
+    val name: String,
+    val isArchived: Boolean,
+)
+
+@Serializable
+private data class TestCreatedApiResponse(val taskId: String)
+
+@Serializable
+private data class UpdateTaskApiRequest(
+    val name: String,
+    val description: String,
+    val orderNo: Int,
+    val timeLimitMs: Int,
+    val memoryLimitMb: Int,
+)
+
+@Serializable
+private data class TaskEditedApiResponse(val id: String)
+
+@Serializable
+private data class UpdateTestApiRequest(
+    val orderNo: Int,
+    val isPublic: Boolean,
+    val input: String,
+    val expected: String,
+)
+
+@Serializable
+private data class TestEditedApiResponse(val taskId: String)
+
+@Serializable
+private data class CompetitionVersionChangedApiResponse(val version: Int)
+
+@Serializable
+private data class SetCompetitionStatusRequest(val status: Int)
+
+@Serializable
+private data class CreateSubmissionApiRequest(
+    val mode: String,
+    val language: String,
+    val code: String,
+)
+
+@Serializable
+private data class SubmissionListApiResponse(
+    val id: String,
+    val taskId: String,
+    val language: Int,
+    val submittedAt: String,
+    val status: Int,
+    val verdict: Int? = null,
+)
+
+@Serializable
+private data class SubmissionCreatedApiResponse(
+    val id: String,
+    val competitionId: String,
+    val taskId: String,
+    val status: Int,
+    val submittedAt: String,
+)
+
+@Serializable
+private data class SubmissionDetailsApiResponse(
+    val id: String,
+    val competitionId: String,
+    val taskId: String,
+    val language: Int,
+    val code: String,
+    val submittedAt: String,
+    val status: Int,
+    val buildError: String? = null,
+    val verdict: Int? = null,
+)
+
+@Serializable
+private data class SubmissionRunsApiResponse(
+    val runs: List<SubmissionRunApiResponse> = emptyList(),
+)
+
+@Serializable
+private data class SubmissionRunApiResponse(val verdict: Int)
 
 internal class CompetitionRepository(
     private val client: HttpClient,
@@ -123,62 +250,270 @@ internal class CompetitionRepository(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun join(code: String): CompetitionSummary =
-        request("/competitions/join", json.encodeToString(JoinRequest(code)))
-
-    suspend fun myCompetitions(scope: String): List<CompetitionSummary> =
-        request("/me/competitions?scope=$scope")
-
-    suspend fun create(draft: CreateCompetitionRequest): CompetitionSummary =
-        request("/competitions", json.encodeToString(draft))
-
-    suspend fun createTask(id: String, task: CreateTaskRequest): TaskSummary =
-        request(path(id), json.encodeToString(task))
-
-    suspend fun publish(id: String) {
-        checkedResponse("/competitions/${id.encodeURLPathPart()}/publish", HttpMethod.Post)
+    suspend fun join(code: String): CompetitionSummary {
+        checkedResponse("/competitions/${code.encodeURLPathPart()}/join", HttpMethod.Post)
+        return competition(code)
     }
 
-    suspend fun deleteTask(id: String, taskId: Int) {
-        checkedResponse("${path(id)}/$taskId", HttpMethod.Delete)
+    suspend fun myCompetitions(scope: String): List<CompetitionSummary> =
+        request("/me/competitions?scope=${scope.encodeURLQueryComponent()}")
+
+    suspend fun create(draft: CreateCompetitionRequest): CompetitionSummary =
+        request(
+            "/competitions",
+            json.encodeToString(
+                CreateCompetitionApiRequest(
+                    name = draft.name,
+                    description = draft.description,
+                    endTime = draft.deadline,
+                )
+            ),
+        )
+
+    suspend fun createTask(id: String, task: CreateTaskRequest): TaskSummary {
+        val created =
+            request<TaskCreatedApiResponse>(
+                path(id),
+                json.encodeToString(
+                    CreateTaskApiRequest(
+                        name = task.name,
+                        orderNo = task.orderNo,
+                        description = task.statementMarkdown,
+                        timeLimitMs = task.timeLimitMs,
+                        memoryLimitMb = task.memoryLimitMb,
+                    )
+                ),
+            )
+
+        var taskId = created.id
+        for (test in task.tests) {
+            val response =
+                request<TestCreatedApiResponse>(
+                    "/tasks/${taskId.encodeURLPathPart()}/tests",
+                    json.encodeToString(
+                        CreateTestApiRequest(
+                            orderNo = test.orderNo,
+                            isPublic = test.isPublic,
+                            input = test.inputText,
+                            expected = test.expectedOutputText,
+                        )
+                    ),
+                )
+            taskId = response.taskId
+        }
+
+        return TaskSummary(
+            id = taskId,
+            name = created.name,
+            status = taskStatus(created.isArchived),
+            orderNo = created.orderNo,
+            allowedLanguages = listOf(0, 1, 2),
+            publicTestsCount = task.tests.count(CreateTestRequest::isPublic),
+        )
+    }
+
+    suspend fun publish(id: String) {
+        checkedResponse(
+            "/competitions/${id.encodeURLPathPart()}/status",
+            HttpMethod.Patch,
+            json.encodeToString(SetCompetitionStatusRequest(status = 1)),
+        )
+    }
+
+    suspend fun deleteTask(taskId: String) {
+        checkedResponse("/tasks/${taskId.encodeURLPathPart()}", HttpMethod.Delete)
     }
 
     suspend fun competition(id: String): CompetitionSummary =
         request("/competitions/${id.encodeURLPathPart()}")
 
-    suspend fun tasks(id: String): List<TaskSummary> = request(path(id))
+    suspend fun tasks(id: String): List<TaskSummary> =
+        request<List<TaskApiResponse>>(path(id)).map(TaskApiResponse::toSummary)
 
-    suspend fun task(id: String, taskId: Int): TaskDetails = request("${path(id)}/$taskId")
+    suspend fun taskForEdit(taskId: String): CreateTaskRequest {
+        val task = request<TaskApiResponse>("/tasks/${taskId.encodeURLPathPart()}")
+        val tests = loadTaskTests(taskId)
+        return CreateTaskRequest(
+            name = task.name,
+            orderNo = task.orderNo,
+            statementMarkdown = task.description.orEmpty(),
+            timeLimitMs = task.timeLimitMs,
+            memoryLimitMb = task.memoryLimitMb,
+            allowedLanguages = listOf(0, 1, 2),
+            tests = tests.map { CreateTestRequest(it.orderNo, it.isPublic, it.input, it.expected) },
+        )
+    }
 
-    suspend fun submit(id: String, taskId: Int, language: Int, code: String): Submission =
-        request("${path(id)}/$taskId/submit", json.encodeToString(SubmitRequest(language, code)))
+    suspend fun updateTask(competitionId: String, taskId: String, draft: CreateTaskRequest) {
+        val originalTask = request<TaskApiResponse>("/tasks/${taskId.encodeURLPathPart()}")
+        val taskChanged =
+            originalTask.name != draft.name ||
+                originalTask.description.orEmpty() != draft.statementMarkdown ||
+                originalTask.timeLimitMs != draft.timeLimitMs ||
+                originalTask.memoryLimitMb != draft.memoryLimitMb
 
-    suspend fun submission(id: String, taskId: Int, submissionId: Int): Submission =
-        request("${path(id)}/$taskId/submissions/$submissionId")
+        var currentTaskId = originalTask.id
+        if (taskChanged) {
+            currentTaskId =
+                request<TaskEditedApiResponse>(
+                    "/tasks/${currentTaskId.encodeURLPathPart()}",
+                    json.encodeToString(
+                        UpdateTaskApiRequest(
+                            name = draft.name,
+                            description = draft.statementMarkdown,
+                            orderNo = originalTask.orderNo,
+                            timeLimitMs = draft.timeLimitMs,
+                            memoryLimitMb = draft.memoryLimitMb,
+                        )
+                    ),
+                    HttpMethod.Patch,
+                ).id
+        }
+
+        val desiredTests =
+            draft.tests.sortedBy(CreateTestRequest::orderNo).mapIndexed { index, test ->
+                test.copy(orderNo = index + 1)
+            }
+        var currentTests = loadTaskTests(currentTaskId)
+        for (test in desiredTests) {
+            val existing = currentTests.singleOrNull { it.orderNo == test.orderNo }
+            if (existing == null) {
+                currentTaskId =
+                    request<TestCreatedApiResponse>(
+                        "/tasks/${currentTaskId.encodeURLPathPart()}/tests",
+                        json.encodeToString(test.toApiRequest()),
+                    ).taskId
+                currentTests = loadTaskTests(currentTaskId)
+            } else if (
+                existing.isPublic != test.isPublic ||
+                    existing.input != test.inputText ||
+                    existing.expected != test.expectedOutputText
+            ) {
+                currentTaskId =
+                    request<TestEditedApiResponse>(
+                        "/tests/${existing.id.encodeURLPathPart()}",
+                        json.encodeToString(
+                            UpdateTestApiRequest(
+                                orderNo = test.orderNo,
+                                isPublic = test.isPublic,
+                                input = test.inputText,
+                                expected = test.expectedOutputText,
+                            )
+                        ),
+                        HttpMethod.Patch,
+                    ).taskId
+                currentTests = loadTaskTests(currentTaskId)
+            }
+        }
+
+        while (true) {
+            val extraTest = currentTests.maxByOrNull(TestApiResponse::orderNo)
+                ?.takeIf { it.orderNo > desiredTests.size }
+                ?: break
+            request<CompetitionVersionChangedApiResponse>(
+                "/tests/${extraTest.id.encodeURLPathPart()}",
+                method = HttpMethod.Delete,
+            )
+            currentTaskId =
+                request<List<TaskApiResponse>>(path(competitionId))
+                    .singleOrNull { it.orderNo == originalTask.orderNo }
+                    ?.id
+                    ?: error("Не удалось обновить задачу после удаления теста")
+            currentTests = loadTaskTests(currentTaskId)
+        }
+    }
+
+    suspend fun task(taskId: String): TaskDetails {
+        val task = request<TaskApiResponse>("/tasks/${taskId.encodeURLPathPart()}")
+        val tests = loadTaskTests(taskId)
+        return TaskDetails(
+            name = task.name,
+            statementMarkdown = task.description.orEmpty(),
+            timeLimitMs = task.timeLimitMs,
+            memoryLimitMb = task.memoryLimitMb,
+            allowedLanguages = listOf(0, 1, 2),
+            publicTests =
+                tests.filter(TestApiResponse::isPublic).map {
+                    PublicExample(inputText = it.input, expectedOutputText = it.expected)
+                },
+        )
+    }
+
+    suspend fun submit(taskId: String, language: Int, code: String): Submission {
+        val response =
+            request<SubmissionCreatedApiResponse>(
+                "/tasks/${taskId.encodeURLPathPart()}/submissions",
+                json.encodeToString(
+                    CreateSubmissionApiRequest(
+                        mode = "FullSubmission",
+                        language = language.toBackendLanguage(),
+                        code = code,
+                    )
+                ),
+            )
+        return Submission(
+            id = response.id,
+            status = response.status,
+            language = language,
+            submittedAt = response.submittedAt,
+            code = code,
+            competitionId = response.competitionId,
+            taskId = response.taskId,
+        )
+    }
+
+    suspend fun submission(submissionId: String): Submission {
+        val response =
+            request<SubmissionDetailsApiResponse>(
+                "/submissions/${submissionId.encodeURLPathPart()}"
+            )
+        val runs =
+            request<SubmissionRunsApiResponse>(
+                "/submissions/${submissionId.encodeURLPathPart()}/runs"
+            )
+        return response.toSubmission(runs.runs.map { SubmissionTestResult(it.verdict) })
+    }
 
     suspend fun leaderboard(id: String): CompetitionLeaderboard =
         request("/competitions/${id.encodeURLPathPart()}/leaderboard")
 
     suspend fun mySubmissions(page: Int): List<Submission> = request("/me/submissions?page=$page")
 
-    suspend fun myTaskSubmissions(id: String, taskId: Int, page: Int): List<Submission> =
-        request(
-            "/me/submissions?competitionId=${id.encodeURLQueryComponent()}&taskId=$taskId&page=$page"
-        )
+    suspend fun myTaskSubmissions(
+        taskId: String,
+        page: Int,
+    ): List<Submission> {
+        if (page > 1) return emptyList()
+        return request<List<SubmissionListApiResponse>>(
+            "/tasks/${taskId.encodeURLPathPart()}/submissions"
+        ).map(SubmissionListApiResponse::toSubmission)
+    }
 
-    suspend fun testPublic(id: String, taskId: Int, language: Int, code: String) {
-        request<PublicTestStatus>(
-            "${path(id)}/$taskId/test",
-            json.encodeToString(SubmitRequest(language, code)),
+    suspend fun testPublic(taskId: String, language: Int, code: String) {
+        checkedResponse(
+            "/tasks/${taskId.encodeURLPathPart()}/submissions",
+            HttpMethod.Post,
+            json.encodeToString(
+                CreateSubmissionApiRequest(
+                    mode = "PublicCheck",
+                    language = language.toBackendLanguage(),
+                    code = code,
+                )
+            ),
         )
     }
 
     private fun path(id: String) = "/competitions/${id.encodeURLPathPart()}/tasks"
 
-    private suspend inline fun <reified T> request(path: String, body: String? = null): T =
-        json.decodeFromString(
-            checkedResponse(path, if (body == null) HttpMethod.Get else HttpMethod.Post, body)
-        )
+    private suspend fun loadTaskTests(taskId: String): List<TestApiResponse> =
+        request("/tasks/${taskId.encodeURLPathPart()}/tests")
+
+    private suspend inline fun <reified T> request(
+        path: String,
+        body: String? = null,
+        method: HttpMethod = if (body == null) HttpMethod.Get else HttpMethod.Post,
+    ): T =
+        json.decodeFromString(checkedResponse(path, method, body))
 
     private suspend fun checkedResponse(
         path: String,
@@ -209,6 +544,7 @@ internal class CompetitionRepository(
             val message = runCatching { json.decodeFromString<ApiError>(text).message }.getOrNull()
             error(
                 message
+                    ?: text.takeIf(String::isNotBlank)
                     ?: when (response.status.value) {
                         401 -> "Сессия закончилась. Войдите заново"
                         403 -> "Нет доступа к соревнованию"
@@ -221,3 +557,51 @@ internal class CompetitionRepository(
         return text
     }
 }
+
+private fun TaskApiResponse.toSummary() =
+    TaskSummary(
+        id = id,
+        name = name,
+        status = taskStatus(isArchived),
+        orderNo = orderNo,
+    )
+
+private fun taskStatus(isArchived: Boolean) = if (isArchived) "В архиве" else "Доступна"
+
+private fun CreateTestRequest.toApiRequest() =
+    CreateTestApiRequest(orderNo, isPublic, inputText, expectedOutputText)
+
+private fun SubmissionListApiResponse.toSubmission() =
+    Submission(
+        id = id,
+        status = status,
+        verdict = verdict,
+        language = language,
+        submittedAt = submittedAt,
+        taskId = taskId,
+    )
+
+private fun SubmissionDetailsApiResponse.toSubmission(
+    testResults: List<SubmissionTestResult> = emptyList(),
+) =
+    Submission(
+        id = id,
+        status = status,
+        verdict = verdict,
+        compilerOutput = buildError,
+        testResults = testResults,
+        language = language,
+        submittedAt = submittedAt,
+        code = code,
+        competitionId = competitionId,
+        taskId = taskId,
+    )
+
+private fun Int.toBackendLanguage(): String =
+    when (this) {
+        0 -> "Cpp"
+        1 -> "CSharp"
+        2 -> "Java"
+        4 -> "Python"
+        else -> error("Этот язык программирования не поддерживается backend")
+    }
