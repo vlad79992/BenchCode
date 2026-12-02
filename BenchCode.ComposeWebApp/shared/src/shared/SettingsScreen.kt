@@ -34,7 +34,7 @@ fun Settings() {
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "Кликов сохранено в DataStore: $counter",
+            text = "Счётчик кликов: $counter",
             style = MaterialTheme.typography.bodyMedium
         )
 
@@ -43,7 +43,7 @@ fun Settings() {
             onClick = { viewmodel.incrementCounter() },
             modifier = Modifier.width(200.dp)
         ) {
-            Text("Сохранить клик")
+            Text("Увеличить счётчик")
         }
 
         Spacer(modifier = Modifier.height(8.dp))

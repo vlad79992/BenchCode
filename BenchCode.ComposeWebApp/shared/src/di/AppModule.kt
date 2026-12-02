@@ -1,5 +1,7 @@
 package org.codebench.composewebapp.di
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
 import org.codebench.composewebapp.data.UserPreferencesRepository
 import org.codebench.composewebapp.navigation.SharedRoute
 import org.codebench.composewebapp.navigation.StudentRoute
@@ -17,10 +19,11 @@ import org.koin.dsl.navigation3.navigation
 
 @OptIn(KoinExperimentalAPI::class)
 val appModule = module {
+    single { HttpClient(CIO) }
     // Это datastore (хранит настройки)
     single { UserPreferencesRepository(dataStore = get()) }
     // Это viewmodel (хранят данные экранов)
-    viewModel { SettingsViewModel(repository = get()) }
+    viewModel { SettingsViewModel() }
     viewModel { CompetitionSelectionViewModel() }
     viewModel { (competitionId: String) -> CompetitionMainScreenViewModel(competitionId) }
 
