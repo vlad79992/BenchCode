@@ -12,3 +12,4 @@ CoverageReport
 **.sln.DotSettings.user
 **.csproj.user
 .DS_STORE
+BenchCode.Gateway/wwwroot

@@ -1,25 +1,23 @@
 package org.codebench.composewebapp.di
 
 import io.ktor.client.HttpClient
-import org.codebench.composewebapp.auth.AuthRepository
-import org.codebench.composewebapp.auth.AuthTheme
-import org.codebench.composewebapp.auth.AuthViewModel
-import org.codebench.composewebapp.auth.LoginScreen
-import org.codebench.composewebapp.auth.RegistrationPasswordScreen
-import org.codebench.composewebapp.auth.RegistrationScreen
-import org.codebench.composewebapp.data.UserPreferencesRepository
-import org.codebench.composewebapp.navigation.SharedRoute
-import org.codebench.composewebapp.navigation.StudentRoute
-import org.codebench.composewebapp.shared.RoleSelection
-import org.codebench.composewebapp.shared.Settings
-import org.codebench.composewebapp.shared.viewmodels.SettingsViewModel
-import org.codebench.composewebapp.student.CompetitionMainScreen
-import org.codebench.composewebapp.student.CompetitionRepository
-import org.codebench.composewebapp.student.CompetitionSelection
-import org.codebench.composewebapp.student.TaskScreen
-import org.codebench.composewebapp.student.viewmodels.CompetitionMainScreenViewModel
-import org.codebench.composewebapp.student.viewmodels.CompetitionSelectionViewModel
-import org.codebench.composewebapp.student.viewmodels.TaskViewModel
+import org.codebench.composewebapp.data.auth.AuthRepository
+import org.codebench.composewebapp.data.competition.CompetitionRepository
+import org.codebench.composewebapp.data.settings.UserPreferencesRepository
+import org.codebench.composewebapp.navigation.AppRoute
+import org.codebench.composewebapp.ui.auth.LoginScreen
+import org.codebench.composewebapp.ui.auth.RegistrationPasswordScreen
+import org.codebench.composewebapp.ui.auth.RegistrationScreen
+import org.codebench.composewebapp.ui.auth.viewmodels.AuthViewModel
+import org.codebench.composewebapp.ui.competition.CompetitionMainScreen
+import org.codebench.composewebapp.ui.competition.CompetitionSelection
+import org.codebench.composewebapp.ui.competition.TaskScreen
+import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionMainScreenViewModel
+import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionSelectionViewModel
+import org.codebench.composewebapp.ui.competition.viewmodels.TaskViewModel
+import org.codebench.composewebapp.ui.settings.Settings
+import org.codebench.composewebapp.ui.settings.viewmodels.SettingsViewModel
+import org.codebench.composewebapp.ui.theme.AppTheme
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -31,46 +29,44 @@ val appModule = module {
     single { AuthRepository(get()) }
     viewModel { AuthViewModel(get()) }
 
-    navigation<SharedRoute.Login> {
-        AuthTheme { LoginScreen() }
+    navigation<AppRoute.Login> {
+        AppTheme { LoginScreen() }
     }
 
-    navigation<SharedRoute.Registration> {
-        AuthTheme { RegistrationScreen() }
+    navigation<AppRoute.LoginWithEmail> { route ->
+        AppTheme { LoginScreen(route.email) }
     }
 
-    navigation<SharedRoute.RegistrationPassword> { profile ->
-        AuthTheme { RegistrationPasswordScreen(profile) }
+    navigation<AppRoute.Registration> {
+        AppTheme { RegistrationScreen() }
     }
 
-    // Это datastore (хранит настройки)
+    navigation<AppRoute.RegistrationPassword> { profile ->
+        AppTheme { RegistrationPasswordScreen(profile) }
+    }
+
     single { UserPreferencesRepository(dataStore = get()) }
-    // Это viewmodel (хранят данные экранов)
     viewModel { SettingsViewModel(repository = get()) }
     single { CompetitionRepository(get(), get()) }
     viewModel { CompetitionSelectionViewModel(get()) }
     viewModel { (competitionId: String) -> CompetitionMainScreenViewModel(competitionId, get()) }
-    viewModel { (route: StudentRoute.TaskDetails) ->
+    viewModel { (route: AppRoute.TaskDetails) ->
         TaskViewModel(route.competitionId, route.taskId, get())
     }
 
-    navigation<StudentRoute.TaskDetails> { route ->
+    navigation<AppRoute.TaskDetails> { route ->
         TaskScreen(route)
     }
 
-    navigation<SharedRoute.RoleSelection> {
-        RoleSelection()
-    }
-
-    navigation<SharedRoute.Settings> {
+    navigation<AppRoute.Settings> {
         Settings()
     }
 
-    navigation<StudentRoute.CompetitionSelection> {
-        CompetitionSelection()
+    navigation<AppRoute.CompetitionSelection> {
+        AppTheme { CompetitionSelection() }
     }
 
-    navigation<StudentRoute.CompetitionMainScreen> { route ->
+    navigation<AppRoute.CompetitionMainScreen> { route ->
         CompetitionMainScreen(competitionId = route.competitionId)
     }
 }

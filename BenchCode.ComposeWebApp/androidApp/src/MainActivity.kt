@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import org.codebench.composewebapp.ui.preview.MockupDemo
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -17,8 +18,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Preview
+@Preview(name = "BenchCode — компьютер", widthDp = 1440, heightDp = 900)
+@Preview(name = "BenchCode — телефон", widthDp = 390, heightDp = 844)
 @Composable
 fun AppAndroidPreview() {
-    App()
+    MockupDemo()
 }
