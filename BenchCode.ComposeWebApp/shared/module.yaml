@@ -22,13 +22,10 @@ dependencies:
   - $libs.datastore.core
   - $libs.datastore.preferences.core
   - $libs.ktor.client.core
+  - $libs.ktor.client.cio
   - $libs.kotlinx.serialization.json
 
-dependencies@jvm:
-  - $libs.ktor.client.cio
-
 dependencies@android:
-  - $libs.ktor.client.cio
   - $compose.uiTooling
 
 dependencies@web:
@@ -39,7 +36,6 @@ settings:
     enabled: true
     resources:
       packageName: org.codebench.composewebapp.resources
-      # Generate public accessors so other modules (and previews) can use Res.*
       exposedAccessors: true
   kotlin:
     serialization: enabled

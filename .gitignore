@@ -3,7 +3,8 @@
 **/bin
 **/obj
 TestResults
-BenchCode.Web/wwwroot
+BenchCode.Gateway/wwwroot
+BenchCode.Web
 .dokka
 .api
 _site
@@ -11,5 +12,4 @@ BenchCode.ComposeWebApp/dokka/target/
 CoverageReport
 **.sln.DotSettings.user
 **.csproj.user
-.DS_STORE
-BenchCode.Gateway/wwwroot
+**/.DS_STORE

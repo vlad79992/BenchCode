@@ -1,6 +1,12 @@
 # syntax=docker/dockerfile:1.7
 
-FROM mcr.microsoft.com/openjdk/jdk:25-ubuntu AS wasm-build
+FROM mcr.microsoft.com/openjdk/jdk:25-ubuntu@sha256:36f2ed8d82d8a0b1741fe332a9de0ffa4ebf744292fd1a7b4d3c26cb25e64d56 AS jdk
+
+FROM ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd AS wasm-build
+ARG TARGETARCH
+ENV JAVA_HOME=/usr/lib/jvm/msopenjdk-25-${TARGETARCH}
+ENV PATH=${JAVA_HOME}/bin:${PATH}
+COPY --from=jdk /usr/lib/jvm/msopenjdk-25-${TARGETARCH} ${JAVA_HOME}
 WORKDIR /app
 
 RUN apt-get update && \

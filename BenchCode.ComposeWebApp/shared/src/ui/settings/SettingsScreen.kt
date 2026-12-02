@@ -48,7 +48,7 @@ private fun SettingsContent(counter: Int, onBack: () -> Unit, onIncrement: () ->
     ) {
         TextButton(onClick = onBack) { Text("Назад") }
         Text(
-            text = "Кликов сохранено в DataStore: $counter",
+            text = "Счётчик кликов: $counter",
             style = MaterialTheme.typography.bodyMedium,
         )
 
@@ -57,7 +57,7 @@ private fun SettingsContent(counter: Int, onBack: () -> Unit, onIncrement: () ->
             onClick = onIncrement,
             modifier = Modifier.width(200.dp),
         ) {
-            Text("Сохранить клик")
+            Text("Увеличить счётчик")
         }
 
         Spacer(modifier = Modifier.height(8.dp))

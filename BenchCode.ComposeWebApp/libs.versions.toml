@@ -8,7 +8,6 @@ compose-multiplatform-adaptive = "1.3.0-beta02"
 compose-multiplatform-navigation3-browser = "1.1.0"
 koin = "4.2.2"
 datastore = "1.3.0-rc01"
-
 ktor = "3.3.3"
 kotlinx-serialization = "1.11.0"
 

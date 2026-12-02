@@ -1,10 +1,13 @@
 using System.ComponentModel.DataAnnotations;
 using BenchCode.ProgramRunnerService.Entities;
+using BenchCode.ProgramRunnerService.Entities.LanguageProfiles;
+using BenchCode.Shared.Entities;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BenchCode.ProgramRunnerService.Controllers;
 
 [ApiController]
+[ApiExplorerSettings(IgnoreApi = true)]
 [Route("[controller]")]
 public sealed class RunnerController(ProgramRunner programRunner) : ControllerBase
 {
@@ -18,6 +21,7 @@ public sealed class RunnerController(ProgramRunner programRunner) : ControllerBa
             "cpp" => new CppProfile(),
             "java" => new JavaProfile(),
             "csharp" => new CSharpProfile(),
+            "python" => new PythonProfile(),
             _ => null,
         };
 
@@ -41,27 +45,26 @@ public sealed class RunnerController(ProgramRunner programRunner) : ControllerBa
                                                        artifact,
                                                        new TestCase(test!.Input!, test.Expected!),
                                                        cancellationToken);
-            if (outcome.Verdict != Verdict.AC)
+            if (outcome.Verdict != Verdict.OK)
             {
                 runs.Add(outcome);
                 break;
             }
+
             var (totalTicks, totalRuns) = (outcome.Time.Ticks, 1);
             for (var i = 0; i < request.RunsPerTest - 1; i++)
             {
-                var tempOutcome = await programRunner.RunAsync(profile,
-                                                               artifact,
-                                                               new TestCase(test!.Input!, test.Expected!),
-                                                               cancellationToken);
+                var tempOutcome = await programRunner.RunAsync(profile, artifact, new TestCase(test!.Input!, test.Expected!), cancellationToken);
                 (totalTicks, totalRuns) = (totalTicks + tempOutcome.Time.Ticks, totalRuns + 1);
 
-                if (tempOutcome.Verdict != Verdict.AC)
+                if (tempOutcome.Verdict != Verdict.OK)
                 {
                     outcome = tempOutcome;
                     break;
                 }
             }
-            runs.Add(outcome with { Time = TimeSpan.FromTicks(totalTicks / totalRuns)});
+
+            runs.Add(outcome with { Time = TimeSpan.FromTicks(totalTicks / totalRuns) });
         }
 
         return Ok(new SubmissionResult(true, null, runs));
@@ -70,17 +73,13 @@ public sealed class RunnerController(ProgramRunner programRunner) : ControllerBa
 
 public sealed record RunnerRequest
 {
-    [Required]
-    public string Language { get; init; } = string.Empty;
+    [Required] public string Language { get; init; } = string.Empty;
 
-    [Required]
-    public string Code { get; init; } = string.Empty;
+    [Required] public string Code { get; init; } = string.Empty;
 
-    [Range(1, 5)]
-    public int RunsPerTest { get; init; } = 1;
+    [Range(1, 5)] public int RunsPerTest { get; init; } = 1;
 
-    [Required, MinLength(1)]
-    public List<RunnerTestRequest?> Tests { get; init; } = [];
+    [Required, MinLength(1)] public List<RunnerTestRequest?> Tests { get; init; } = [];
 }
 
 public sealed record RunnerTestRequest

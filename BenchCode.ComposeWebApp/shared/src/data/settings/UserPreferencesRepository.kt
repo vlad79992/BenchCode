@@ -3,7 +3,6 @@ package org.codebench.composewebapp.data.settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -12,28 +11,33 @@ class UserPreferencesRepository(
     private val dataStore: DataStore<Preferences>
 ) {
     private object PreferencesKeys {
-        val COUNTER = intPreferencesKey("counter")
-        val USER_NAME = stringPreferencesKey("user_name")
+        val ACCESS_TOKEN = stringPreferencesKey("access_token")
+        val REFRESH_TOKEN = stringPreferencesKey("refresh_token")
     }
 
-    val counterFlow: Flow<Int> = dataStore.data.map { preferences ->
-        preferences[PreferencesKeys.COUNTER] ?: 0
+    val accessTokenFlow: Flow<String?> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.ACCESS_TOKEN]
     }
 
-    val userNameFlow: Flow<String> = dataStore.data.map { preferences ->
-        preferences[PreferencesKeys.USER_NAME] ?: ""
+    val refreshTokenFlow: Flow<String?> = dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.REFRESH_TOKEN]
     }
 
-    suspend fun incrementCounter() {
+    suspend fun saveTokens(accessToken: String, refreshToken: String?) {
         dataStore.edit { preferences ->
-            val current = preferences[PreferencesKeys.COUNTER] ?: 0
-            preferences[PreferencesKeys.COUNTER] = current + 1
+            preferences[PreferencesKeys.ACCESS_TOKEN] = accessToken
+            if (refreshToken == null) {
+                preferences.remove(PreferencesKeys.REFRESH_TOKEN)
+            } else {
+                preferences[PreferencesKeys.REFRESH_TOKEN] = refreshToken
+            }
         }
     }
 
-    suspend fun saveUserName(name: String) {
+    suspend fun clearTokens() {
         dataStore.edit { preferences ->
-            preferences[PreferencesKeys.USER_NAME] = name
+            preferences.remove(PreferencesKeys.ACCESS_TOKEN)
+            preferences.remove(PreferencesKeys.REFRESH_TOKEN)
         }
     }
 }

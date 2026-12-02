@@ -1,42 +1,31 @@
 using BenchCode.AuthService.Entities;
+using BenchCode.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using OpenIddict.Abstractions;
 using System.ComponentModel.DataAnnotations;
-using System.Security.Claims;
 
 namespace BenchCode.AuthService.Controllers;
 
 [ApiController]
-[Route("api/users")]
-public class UsersController(UserManager<User> userManager, AuthDbContext dbContext) : ControllerBase
+
+[Route("users")]
+public class UsersController(UserManager<User> userManager) : ControllerBase
 {
     [AllowAnonymous]
     [HttpPost("register")]
     public async Task<ActionResult<UserResponse>> Register(RegisterUserRequest request)
     {
-        var hasProfile = request.FirstName is not null || request.LastName is not null || request.UserName is null;
-        if (hasProfile && (string.IsNullOrWhiteSpace(request.FirstName) || string.IsNullOrWhiteSpace(request.LastName)))
-        {
-            return BadRequest(new { errors = new[] { "Требуются имя и фамилия." } });
-        }
-
-        var strategy = dbContext.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(() => CreateUserAsync(request, hasProfile));
-    }
-
-    private async Task<ActionResult<UserResponse>> CreateUserAsync(RegisterUserRequest request, bool hasProfile)
-    {
-        dbContext.ChangeTracker.Clear();
         var user = new User
         {
-            UserName = request.UserName ?? Guid.NewGuid().ToString("N"),
-            Email = request.Email
+            UserName = request.UserName,
+            Email = request.Email,
+            FirstName = NormalizeName(request.FirstName),
+            LastName = NormalizeName(request.LastName)
         };
 
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(HttpContext.RequestAborted);
         var result = await userManager.CreateAsync(user, request.Password);
         if (!result.Succeeded)
         {
@@ -60,23 +49,10 @@ public class UsersController(UserManager<User> userManager, AuthDbContext dbCont
             return BadRequest(new ValidationProblemDetails(errors));
         }
 
-        if (hasProfile)
-        {
-            var profile = await userManager.AddClaimsAsync(user, [
-                new Claim(OpenIddictConstants.Claims.GivenName, request.FirstName!.Trim()),
-                new Claim(OpenIddictConstants.Claims.FamilyName, request.LastName!.Trim())
-            ]);
-            if (!profile.Succeeded)
-            {
-                return Problem("Не удалось сохранить данные профиля.");
-            }
-        }
-
-        await transaction.CommitAsync(HttpContext.RequestAborted);
         return CreatedAtAction(
             nameof(GetCurrentUser),
             new { },
-            new UserResponse(user.Id, user.UserName, user.Email));
+            new UserResponse(user.Id, user.UserName, user.FirstName, user.LastName, user.Email));
     }
 
     [Authorize]
@@ -92,15 +68,56 @@ public class UsersController(UserManager<User> userManager, AuthDbContext dbCont
         var user = await userManager.FindByIdAsync(userId);
         return user is null
             ? Unauthorized()
-            : Ok(new UserResponse(user.Id, user.UserName!, user.Email!));
+            : Ok(new UserResponse(user.Id, user.UserName, user.FirstName, user.LastName, user.Email));
     }
 
+    /// <summary>Получить общедоступные профили пользователей по их ID.</summary>
+    /// <param name="request">Список ID пользователей.</param>
+    /// <param name="cancellationToken">Токен отмены запроса.</param>
+    [Authorize]
+    [HttpPost("profiles/by-ids")]
+    public async Task<ActionResult<IReadOnlyList<UserProfile>>> GetProfilesByIds(
+        [FromBody] UserProfilesByIdsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var ids = request.UserIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (ids.Length == 0)
+        {
+            return Ok(Array.Empty<UserProfile>());
+        }
+
+        var profiles = await userManager.Users
+            .Where(user => ids.Contains(user.Id))
+            .Select(user => new UserProfile(user.Id, user.FirstName, user.LastName))
+            .ToListAsync(cancellationToken);
+
+        var profilesById = profiles.ToDictionary(profile => profile.Id, StringComparer.Ordinal);
+        return Ok(ids.Where(profilesById.ContainsKey).Select(id => profilesById[id]).ToArray());
+    }
+
+    private static string? NormalizeName(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Запрос пакетного поиска профилей по ID.</summary>
+    /// <param name="UserIds">Не более 100 идентификаторов пользователей.</param>
+    public sealed record UserProfilesByIdsRequest(
+        [Required, MinLength(1), MaxLength(100)] string[] UserIds);
+
     public sealed record RegisterUserRequest(
-        [StringLength(100, MinimumLength = 3)] string? UserName,
+        [Required, StringLength(100, MinimumLength = 3)] string UserName,
         [Required, EmailAddress] string Email,
         [Required, MinLength(8)] string Password,
-        [StringLength(100)] string? FirstName = null,
-        [StringLength(100)] string? LastName = null);
+        [MaxLength(100)] string? FirstName = null,
+        [MaxLength(100)] string? LastName = null);
 
-    public sealed record UserResponse(string Id, string UserName, string Email);
+    public sealed record UserResponse(
+        string Id,
+        string? UserName,
+        string? FirstName,
+        string? LastName,
+        string? Email) : UserProfile(Id, FirstName, LastName);
 }

@@ -1,6 +1,7 @@
 package org.codebench.composewebapp.di
 
 import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
 import org.codebench.composewebapp.data.auth.AuthRepository
 import org.codebench.composewebapp.data.competition.CompetitionRepository
 import org.codebench.composewebapp.data.settings.UserPreferencesRepository
@@ -25,9 +26,17 @@ import org.koin.dsl.navigation3.navigation
 
 @OptIn(KoinExperimentalAPI::class)
 val appModule = module {
-    single { HttpClient() }
+    single { HttpClient(CIO) }
+    single { UserPreferencesRepository(dataStore = get()) }
     single { AuthRepository(get()) }
     viewModel { AuthViewModel(get()) }
+    viewModel { SettingsViewModel() }
+    single { CompetitionRepository(get(), get()) }
+    viewModel { CompetitionSelectionViewModel(get()) }
+    viewModel { (competitionId: String) -> CompetitionMainScreenViewModel(competitionId, get()) }
+    viewModel { (route: AppRoute.TaskDetails) ->
+        TaskViewModel(route.competitionId, route.taskId, get())
+    }
 
     navigation<AppRoute.Login> {
         AppTheme { LoginScreen() }
@@ -43,15 +52,6 @@ val appModule = module {
 
     navigation<AppRoute.RegistrationPassword> { profile ->
         AppTheme { RegistrationPasswordScreen(profile) }
-    }
-
-    single { UserPreferencesRepository(dataStore = get()) }
-    viewModel { SettingsViewModel(repository = get()) }
-    single { CompetitionRepository(get(), get()) }
-    viewModel { CompetitionSelectionViewModel(get()) }
-    viewModel { (competitionId: String) -> CompetitionMainScreenViewModel(competitionId, get()) }
-    viewModel { (route: AppRoute.TaskDetails) ->
-        TaskViewModel(route.competitionId, route.taskId, get())
     }
 
     navigation<AppRoute.TaskDetails> { route ->
