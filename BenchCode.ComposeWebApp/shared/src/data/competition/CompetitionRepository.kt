@@ -186,15 +186,24 @@ internal class CompetitionRepository(
         body: String? = null,
     ): String {
         val token = auth.session?.accessToken ?: error("Войдите в BenchCode заново")
-        val response =
+
+        suspend fun send(accessToken: String) =
             client.request("${getBaseUrl()}/api$path") {
                 method = verb
-                bearerAuth(token)
+                bearerAuth(accessToken)
                 if (body != null) {
                     contentType(ContentType.Application.Json)
                     setBody(body)
                 }
             }
+
+        var response = send(token)
+        if (response.status == HttpStatusCode.Unauthorized) {
+            auth.refreshAccessToken(token)?.let { refreshedToken ->
+                response = send(refreshedToken)
+            }
+        }
+
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) {
             val message = runCatching { json.decodeFromString<ApiError>(text).message }.getOrNull()

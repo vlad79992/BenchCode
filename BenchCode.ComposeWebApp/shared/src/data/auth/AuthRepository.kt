@@ -12,15 +12,31 @@ import io.ktor.http.parameters
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonPrimitive
 import org.codebench.composewebapp.core.config.getBaseUrl
+import org.codebench.composewebapp.data.settings.UserPreferencesRepository
 
 internal class AuthFailure(message: String, val offerLogin: Boolean = false) : Exception(message)
 
-internal class AuthRepository(private val client: HttpClient) {
+internal class AuthRepository(
+    private val client: HttpClient,
+    private val preferences: UserPreferencesRepository,
+) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val refreshMutex = Mutex()
     var session: AuthSession? = null
         private set
+
+    suspend fun restoreSession(): Boolean {
+        val accessToken = preferences.accessTokenFlow.first()?.takeIf(String::isNotBlank)
+            ?: return false
+        val refreshToken = preferences.refreshTokenFlow.first()
+        session = AuthSession(accessToken, refreshToken)
+        return true
+    }
 
     suspend fun login(email: String, password: String) {
         val response =
@@ -30,7 +46,7 @@ internal class AuthRepository(private val client: HttpClient) {
                     parameters {
                         append("grant_type", "password")
                         append("client_id", "compose-web-app")
-                        append("scope", "benchcode-api")
+                        append("scope", "benchcode-api offline_access")
                         append("username", email)
                         append("login_by_email", "true")
                         append("password", password)
@@ -45,7 +61,48 @@ internal class AuthRepository(private val client: HttpClient) {
                 }
             throw AuthFailure(message)
         }
-        session = json.decodeFromString<AuthSession>(response.bodyAsText())
+        saveSession(json.decodeFromString(response.bodyAsText()))
+    }
+
+    suspend fun refreshAccessToken(expiredAccessToken: String): String? = refreshMutex.withLock {
+        val current = session ?: return@withLock null
+        if (current.accessToken != expiredAccessToken) return@withLock current.accessToken
+
+        val refreshToken = current.refreshToken ?: preferences.refreshTokenFlow.first()
+        if (refreshToken.isNullOrBlank()) {
+            clearSession()
+            return@withLock null
+        }
+
+        val response =
+            client.submitForm(
+                url = "${getBaseUrl()}/auth/authorization/token",
+                formParameters =
+                    parameters {
+                        append("grant_type", "refresh_token")
+                        append("client_id", "compose-web-app")
+                        append("refresh_token", refreshToken)
+                    },
+            )
+        if (!response.status.isSuccess()) {
+            clearSession()
+            return@withLock null
+        }
+
+        val refreshed = json.decodeFromString<AuthSession>(response.bodyAsText())
+        val session = refreshed.copy(refreshToken = refreshed.refreshToken ?: refreshToken)
+        saveSession(session)
+        session.accessToken
+    }
+
+    private suspend fun saveSession(session: AuthSession) {
+        preferences.saveTokens(session.accessToken, session.refreshToken)
+        this.session = session
+    }
+
+    private suspend fun clearSession() {
+        session = null
+        preferences.clearTokens()
     }
 
     suspend fun register(request: RegisterRequest) {

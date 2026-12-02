@@ -12,4 +12,8 @@ internal data class RegisterRequest(
     val userName: String,
 )
 
-@Serializable internal data class AuthSession(@SerialName("access_token") val accessToken: String)
+@Serializable
+internal data class AuthSession(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("refresh_token") val refreshToken: String? = null,
+)
