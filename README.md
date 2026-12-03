@@ -84,3 +84,47 @@ docker pull mcr.microsoft.com/dotnet/sdk:11.0-alpine
 ```bash
 docker pull mcr.microsoft.com/dotnet/runtime:11.0-alpine
 ```
+
+## Веб-тест по публичному IPv4
+
+Только для кратковременного тестирования: AppHost запускает backend в `Development`, а Compose WASM можно собрать в release-варианте. Публичный HTTPS endpoint — Gateway на TCP `7443`; для клиентов используется `https://<PUBLIC_IP>`. Сертификат для IP действует 160 часов, автоматического обновления нет. Не выставляйте порты PostgreSQL, RabbitMQ, сервисов или Aspire Dashboard.
+
+Certbot 5.4 или новее можно запустить в Docker. TCP 80 нужен снаружи только во время выпуска сертификата:
+
+```powershell
+New-Item -ItemType Directory -Force C:\BenchCodeCerts\etc, C:\BenchCodeCerts\var
+
+docker run --rm -it -p 80:80 `
+  -v "C:\BenchCodeCerts\etc:/etc/letsencrypt" `
+  -v "C:\BenchCodeCerts\var:/var/lib/letsencrypt" `
+  certbot/certbot certonly --standalone `
+  --ip-address <PUBLIC_IP> --preferred-profile shortlived `
+  --email <EMAIL> --agree-tos
+```
+
+Замените `<PUBLIC_IP>` и `<EMAIL>` своими значениями. Сертификат и ключ появятся в `C:\BenchCodeCerts\etc\live\<PUBLIC_IP>`. Создайте PFX (нужен Docker):
+
+```powershell
+docker run --rm -it `
+  -v "C:\BenchCodeCerts\etc:/etc/letsencrypt:ro" `
+  -v "C:\BenchCodeCerts:/out" `
+  alpine:latest sh -c 'apk add --no-cache openssl >/dev/null && openssl pkcs12 -export -out /out/gateway.pfx -inkey /etc/letsencrypt/live/<PUBLIC_IP>/privkey.pem -in /etc/letsencrypt/live/<PUBLIC_IP>/fullchain.pem'
+```
+
+Из корня репозитория сохраните путь и пароль PFX в локальных User Secrets — не добавляйте их в Git:
+
+```powershell
+dotnet user-secrets set "Gateway:Certificate:Path" "C:\BenchCodeCerts\gateway.pfx" --project .\BenchCode.AppHost\BenchCode.AppHost.csproj
+$pfxPassword = Read-Host "PFX password" -AsSecureString
+$plainPassword = [System.Net.NetworkCredential]::new("", $pfxPassword).Password
+dotnet user-secrets set "Parameters:gateway-certificate-password" $plainPassword --project .\BenchCode.AppHost\BenchCode.AppHost.csproj
+Remove-Variable pfxPassword, plainPassword
+```
+
+Запуск из корня репозитория:
+
+```powershell
+dotnet run --project .\BenchCode.AppHost\BenchCode.AppHost.csproj -- --Compose:Variant=release
+```
+
+После теста удалите проброс TCP 80; TCP 443 должен вести на локальный порт `7443`. Сертификат нужно вручную переиздать до истечения, пересоздать PFX и перезапустить AppHost. Для постоянного сервиса этот сценарий не предназначен.
