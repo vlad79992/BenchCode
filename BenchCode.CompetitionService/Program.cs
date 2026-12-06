@@ -1,5 +1,6 @@
 using BenchCode.CompetitionService;
 using BenchCode.CompetitionService.Services;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.ServiceDiscovery;
 using Microsoft.OpenApi;
@@ -42,6 +43,14 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<CompetitionDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await db.Database.ExecuteSqlRawAsync("""
+        ALTER TABLE "Runs"
+            ADD COLUMN IF NOT EXISTS "MemoryBytes" bigint NOT NULL DEFAULT 0;
+        """);
+    await db.Database.ExecuteSqlRawAsync("""
+        ALTER TABLE "Submissions"
+            ADD COLUMN IF NOT EXISTS "IsLate" boolean NOT NULL DEFAULT false;
+        """);
 }
 
 if (app.Environment.IsDevelopment())

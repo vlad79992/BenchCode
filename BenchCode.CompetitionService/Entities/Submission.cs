@@ -30,6 +30,8 @@ public class Submission
 
     public DateTimeOffset SubmittedAt { get; set; } = DateTimeOffset.UtcNow;
 
+    public bool IsLate { get; set; }
+
     public int CompetitionVersion { get; set; } = 1;
 
     public SubmissionStatus Status { get; set; } = SubmissionStatus.Testing;

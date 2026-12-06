@@ -140,6 +140,62 @@ public sealed class CompetitionSubmissionsCreateIntegrationTests(Fixture fixture
         var run = await verifyDb.Runs.AsNoTracking()
             .SingleAsync(item => item.SubmissionId == submissionId);
         Assert.Equal(test.Id, run.TestId);
+        Assert.Equal(1024, run.MemoryBytes);
+        Assert.False(completedSubmission.IsLate);
+    }
+
+    [Fact]
+    public async Task FullSubmission_AfterDeadlineIsQueuedAndMarkedLate()
+    {
+        var competitionId = Competition.GenerateId();
+        var version = new CompetitionVersion
+        {
+            CompetitionId = competitionId,
+            VersionNumber = 1,
+            Name = "Ended competition",
+            StartTime = DateTimeOffset.UtcNow.AddHours(-2),
+            EndTime = DateTimeOffset.UtcNow.AddHours(-1)
+        };
+        var task = new CompetitionTask
+        {
+            CompetitionVersionId = version.Id,
+            OrderNo = 1,
+            Name = "Task"
+        };
+        var test = new CompetitionTest
+        {
+            TaskId = task.Id,
+            OrderNo = 1,
+            IsPublic = true,
+            Input = "input",
+            Expected = "expected"
+        };
+        await SeedTaskAsync(
+            competitionId,
+            version,
+            task,
+            [test],
+            CompetitionStatus.Published,
+            "participant");
+
+        using var participant = CreateClient("participant");
+        using var response = await participant.PostAsJsonAsync(
+            $"/internal/tasks/{task.Id}/submissions",
+            new
+            {
+                mode = "FullSubmission",
+                language = "Cpp",
+                code = "int main() { return 0; }"
+            });
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var submissionId = body.RootElement.GetProperty("id").GetGuid();
+        await using var verifyScope = fixture.CompetitionFactory.Services.CreateAsyncScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<CompetitionDbContext>();
+        var submission = await verifyDb.Submissions.AsNoTracking()
+            .SingleAsync(item => item.Id == submissionId);
+        Assert.True(submission.IsLate);
     }
 
     [Fact]

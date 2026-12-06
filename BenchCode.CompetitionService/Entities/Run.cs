@@ -29,4 +29,6 @@ public class Run
     public long ExitCode { get; set; }
 
     public TimeSpan Time { get; set; }
+
+    public long MemoryBytes { get; set; }
 }

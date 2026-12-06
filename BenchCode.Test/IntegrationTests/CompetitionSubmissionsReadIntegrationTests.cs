@@ -24,6 +24,96 @@ namespace BenchCode.Test.IntegrationTests;
 public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
 {
     [Fact]
+    public async Task Leaderboard_UsesCurrentSuccessfulRunsAndHidesHiddenParticipants()
+    {
+        var competitionId = Competition.GenerateId();
+        var version = new CompetitionVersion
+        {
+            CompetitionId = competitionId,
+            VersionNumber = 1,
+            Name = "Leaderboard",
+            EndTime = DateTimeOffset.UtcNow.AddHours(1)
+        };
+        var firstTask = new CompetitionTask
+        {
+            CompetitionVersionId = version.Id,
+            OrderNo = 1,
+            Name = "First"
+        };
+        var secondTask = new CompetitionTask
+        {
+            CompetitionVersionId = version.Id,
+            OrderNo = 2,
+            Name = "Second"
+        };
+        var firstTest = new CompetitionTest { TaskId = firstTask.Id, OrderNo = 1 };
+        var secondTest = new CompetitionTest { TaskId = secondTask.Id, OrderNo = 1 };
+        var aliceFirst = CreateAcceptedSubmission(competitionId, firstTask.Id, "alice");
+        var aliceSecond = CreateAcceptedSubmission(competitionId, secondTask.Id, "alice");
+        var bobFirst = CreateAcceptedSubmission(competitionId, firstTask.Id, "bob");
+        var hiddenSubmission = CreateAcceptedSubmission(competitionId, firstTask.Id, "hidden");
+        var lateSubmission = CreateAcceptedSubmission(competitionId, secondTask.Id, "bob");
+        lateSubmission.IsLate = true;
+
+        await using (var scope = fixture.CompetitionFactory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CompetitionDbContext>();
+            db.Competitions.Add(new Competition
+            {
+                Id = competitionId,
+                CreatorId = "owner",
+                Status = CompetitionStatus.Published,
+                Version = 1
+            });
+            db.CompetitionVersions.Add(version);
+            db.Tasks.AddRange(firstTask, secondTask);
+            db.Tests.AddRange(firstTest, secondTest);
+            db.Submissions.AddRange(aliceFirst, aliceSecond, bobFirst, hiddenSubmission, lateSubmission);
+            db.Runs.AddRange(
+                CreateRun(aliceFirst, firstTest, 100, 500),
+                CreateRun(aliceSecond, secondTest, 200, 300),
+                CreateRun(bobFirst, firstTest, 200, 100),
+                CreateRun(hiddenSubmission, firstTest, 1, 1),
+                CreateRun(lateSubmission, secondTest, 1, 1));
+            db.Participations.AddRange(
+                new Participation
+                {
+                    CompetitionId = competitionId,
+                    UserId = "owner",
+                    Permission = ContestPermission.Owner
+                },
+                new Participation { CompetitionId = competitionId, UserId = "alice" },
+                new Participation { CompetitionId = competitionId, UserId = "bob" },
+                new Participation
+                {
+                    CompetitionId = competitionId,
+                    UserId = "hidden",
+                    IsHidden = true
+                });
+            await db.SaveChangesAsync();
+        }
+
+        using var participant = CreateClient("alice");
+        using var response = await participant.GetAsync(
+            $"/internal/competitions/{competitionId}/leaderboard");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var rows = body.RootElement.GetProperty("participants").EnumerateArray().ToArray();
+        Assert.Equal(3, rows.Length);
+        Assert.DoesNotContain(rows, row => row.GetProperty("userId").GetString() == "hidden");
+
+        var alice = Assert.Single(rows, row => row.GetProperty("userId").GetString() == "alice");
+        Assert.Equal(1, alice.GetProperty("place").GetInt32());
+        Assert.Equal(2, alice.GetProperty("solvedTasks").GetInt32());
+        Assert.Equal(4d, alice.GetProperty("score").GetDouble(), precision: 6);
+
+        var bob = Assert.Single(rows, row => row.GetProperty("userId").GetString() == "bob");
+        Assert.Equal(1, bob.GetProperty("solvedTasks").GetInt32());
+        Assert.Equal(1.5d, bob.GetProperty("score").GetDouble(), precision: 6);
+        Assert.False(bob.GetProperty("tasks")[1].GetProperty("solved").GetBoolean());
+    }
+
+    [Fact]
     public async Task SubmissionReads_RespectCodeAndHiddenTestVisibility()
     {
         var competitionId = Competition.GenerateId();
@@ -287,4 +377,34 @@ public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
         client.DefaultRequestHeaders.Add(InternalRequestHeaders.UserId, userId);
         return client;
     }
+
+    private static Submission CreateAcceptedSubmission(
+        string competitionId,
+        Guid taskId,
+        string userId) =>
+        new()
+        {
+            CompetitionId = competitionId,
+            TaskId = taskId,
+            UserId = userId,
+            Language = Language.CSharp,
+            Code = "public class Program {}",
+            CompetitionVersion = 1,
+            Status = SubmissionStatus.Finished,
+            Verdict = SharedVerdict.OK
+        };
+
+    private static Run CreateRun(
+        Submission submission,
+        CompetitionTest test,
+        int timeMilliseconds,
+        long memoryBytes) =>
+        new()
+        {
+            SubmissionId = submission.Id,
+            TestId = test.Id,
+            Verdict = SharedVerdict.OK,
+            Time = TimeSpan.FromMilliseconds(timeMilliseconds),
+            MemoryBytes = memoryBytes
+        };
 }

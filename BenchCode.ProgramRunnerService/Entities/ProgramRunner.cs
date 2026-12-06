@@ -112,7 +112,7 @@ public sealed class ProgramRunner(IDockerClient docker)
                 new TarFile("workspace/input.txt", Encoding.UTF8.GetBytes(test.Input), File0644),
             ], ct);
 
-            var (status, timedOut) = await StartAndWaitAsync(id, profile.RunTimeout, ct);
+            var (status, timedOut, memoryBytes) = await StartAndMeasureAsync(id, profile.RunTimeout, ct);
             var (stdout, stderr, stdoutTruncated, _) = await ReadLogsAsync(id, OutputCap, StderrCap, ct);
             var state = (await docker.Containers.InspectContainerAsync(id, ct)).State!;
 
@@ -126,7 +126,7 @@ public sealed class ProgramRunner(IDockerClient docker)
                 Tokens(actual) == Tokens(test.Expected) ? Verdict.OK : Verdict.WA;
 
             var elapsed = Elapsed(state);
-            return new RunOutcome(verdict, stdout, stderr, status, elapsed);
+            return new RunOutcome(verdict, stdout, stderr, status, elapsed, memoryBytes);
         }
         finally { await RemoveAsync(id); }
     }
@@ -144,7 +144,33 @@ public sealed class ProgramRunner(IDockerClient docker)
             throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be positive.");
 
         await docker.Containers.StartContainerAsync(id, new ContainerStartParameters(), ct);
+        return await WaitForExitAsync(id, timeout, ct);
+    }
 
+    private async Task<(long Status, bool TimedOut, long MemoryBytes)> StartAndMeasureAsync(
+        string id,
+        TimeSpan timeout,
+        CancellationToken ct)
+    {
+        if (timeout <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be positive.");
+
+        await docker.Containers.StartContainerAsync(id, new ContainerStartParameters(), ct);
+        var (status, timedOut) = await WaitForExitAsync(id, timeout, ct);
+        var stats = new PeakMemoryProgress();
+        await docker.Containers.GetContainerStatsAsync(
+            id,
+            new ContainerStatsParameters { Stream = false },
+            stats,
+            ct);
+        return (status, timedOut, stats.MemoryBytes);
+    }
+
+    private async Task<(long Status, bool TimedOut)> WaitForExitAsync(
+        string id,
+        TimeSpan timeout,
+        CancellationToken ct)
+    {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout);
         try
@@ -168,6 +194,29 @@ public sealed class ProgramRunner(IDockerClient docker)
 
             var wait = await docker.Containers.WaitContainerAsync(id, CancellationToken.None);
             return (wait.StatusCode, true);
+        }
+    }
+
+    private sealed class PeakMemoryProgress : IProgress<ContainerStatsResponse>
+    {
+        private long memoryBytes;
+
+        public long MemoryBytes => Interlocked.Read(ref memoryBytes);
+
+        public void Report(ContainerStatsResponse value)
+        {
+            var measured = value.MemoryStats?.MaxUsage ??
+                           value.MemoryStats?.Usage ??
+                           throw new InvalidOperationException("Docker did not report memory statistics.");
+            var bytes = Convert.ToInt64(measured);
+            long current;
+            do
+            {
+                current = Interlocked.Read(ref memoryBytes);
+                if (bytes <= current)
+                    return;
+            }
+            while (Interlocked.CompareExchange(ref memoryBytes, bytes, current) != current);
         }
     }
 

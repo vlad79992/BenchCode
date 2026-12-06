@@ -21,5 +21,6 @@ public sealed class FixtureSubmissionRunner : ISubmissionRunner
                 Stdout: "test output",
                 Stderr: string.Empty,
                 ExitCode: 0,
-                TimeSpan.FromMilliseconds(5))).ToArray()));
+                TimeSpan.FromMilliseconds(5),
+                MemoryBytes: 1024)).ToArray()));
 }
