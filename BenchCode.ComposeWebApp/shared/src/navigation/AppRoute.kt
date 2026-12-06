@@ -24,7 +24,13 @@ sealed interface AppRoute : NavKey {
 
     @Serializable data object CompetitionSelection : AppRoute
 
-    @Serializable data class CompetitionMainScreen(val competitionId: String) : AppRoute
+    @Serializable
+    data class CompetitionMainScreen(val competitionId: String, val isOwner: Boolean = false) : AppRoute
 
-    @Serializable data class TaskDetails(val competitionId: String, val taskId: Int) : AppRoute
+    @Serializable
+    data class TaskDetails(
+        val competitionId: String,
+        val taskId: String,
+        val isOwner: Boolean = false,
+    ) : AppRoute
 }

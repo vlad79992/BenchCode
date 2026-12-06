@@ -110,6 +110,9 @@ private fun SubmissionCard(submission: Submission, action: @Composable () -> Uni
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
+                    submission.displayName?.takeIf(String::isNotBlank)?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium)
+                    }
                     submission.language?.let {
                         Text(languageName(it), style = MaterialTheme.typography.bodyMedium)
                     }

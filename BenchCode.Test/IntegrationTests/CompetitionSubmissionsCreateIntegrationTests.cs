@@ -140,6 +140,60 @@ public sealed class CompetitionSubmissionsCreateIntegrationTests(Fixture fixture
         var run = await verifyDb.Runs.AsNoTracking()
             .SingleAsync(item => item.SubmissionId == submissionId);
         Assert.Equal(test.Id, run.TestId);
+        Assert.Equal(1024, run.MemoryBytes);
+    }
+
+    [Fact]
+    public async Task FullSubmission_AfterDeadlineIsRejectedWithoutPersistence()
+    {
+        var competitionId = Competition.GenerateId();
+        var version = new CompetitionVersion
+        {
+            CompetitionId = competitionId,
+            VersionNumber = 1,
+            Name = "Ended competition",
+            StartTime = DateTimeOffset.UtcNow.AddHours(-2),
+            EndTime = DateTimeOffset.UtcNow.AddHours(-1)
+        };
+        var task = new CompetitionTask
+        {
+            CompetitionVersionId = version.Id,
+            OrderNo = 1,
+            Name = "Task"
+        };
+        var test = new CompetitionTest
+        {
+            TaskId = task.Id,
+            OrderNo = 1,
+            IsPublic = true,
+            Input = "input",
+            Expected = "expected"
+        };
+        await SeedTaskAsync(
+            competitionId,
+            version,
+            task,
+            [test],
+            CompetitionStatus.Published,
+            "participant");
+
+        using var participant = CreateClient("participant");
+        using var response = await participant.PostAsJsonAsync(
+            $"/internal/tasks/{task.Id}/submissions",
+            new
+            {
+                mode = "FullSubmission",
+                language = "Cpp",
+                code = "int main() { return 0; }"
+            });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
+        await using var verifyScope = fixture.CompetitionFactory.Services.CreateAsyncScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<CompetitionDbContext>();
+        Assert.False(await verifyDb.Submissions.AnyAsync(item => item.TaskId == task.Id));
+        Assert.False(await verifyDb.SubmissionOutboxMessages
+            .AnyAsync(item => item.Submission != null && item.Submission.TaskId == task.Id));
     }
 
     [Fact]

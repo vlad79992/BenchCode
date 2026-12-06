@@ -5,4 +5,5 @@ public sealed record RunOutcome(
     string Stdout,
     string Stderr,
     long ExitCode,
-    TimeSpan Time);
+    TimeSpan Time,
+    long MemoryBytes);

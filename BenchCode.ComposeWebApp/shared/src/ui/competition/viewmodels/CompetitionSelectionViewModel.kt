@@ -24,6 +24,7 @@ internal data class JoinState(
     val loading: Boolean = false,
     val error: String? = null,
     val competitionId: String? = null,
+    val isOwner: Boolean = false,
 )
 
 internal class CompetitionSelectionViewModel(private val repository: CompetitionRepository) :
@@ -42,7 +43,7 @@ internal class CompetitionSelectionViewModel(private val repository: Competition
     fun join() {
         if (state.value.loading) return
         val normalizedCode = code.trim().uppercase()
-        if (!normalizedCode.matches(Regex("[A-Z0-9]{6}"))) {
+        if (!normalizedCode.matches(Regex("[A-HJ-NP-Z2-9]{6}"))) {
             mutableState.value = JoinState(error = "Введите код из шести символов")
             return
         }
@@ -108,7 +109,7 @@ internal class CompetitionSelectionViewModel(private val repository: Competition
                 val created = repository.create(draft)
                 if (competitions.value.scope == "owned") loadCompetitions()
                 else selectScope("owned")
-                mutableState.value = JoinState(competitionId = created.id)
+                mutableState.value = JoinState(competitionId = created.id, isOwner = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

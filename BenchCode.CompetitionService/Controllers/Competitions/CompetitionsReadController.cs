@@ -1,5 +1,6 @@
 using BenchCode.CompetitionService.Entities;
 using BenchCode.Shared;
+using BenchCode.Shared.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -166,4 +167,6 @@ public sealed class CompetitionsReadController(CompetitionDbContext db) : Contro
         bool IsPublic,
         string Input,
         string Expected);
+
+
 }

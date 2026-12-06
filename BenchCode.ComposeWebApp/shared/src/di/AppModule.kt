@@ -1,7 +1,7 @@
 package org.codebench.composewebapp.di
 
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+
 import org.codebench.composewebapp.data.auth.AuthRepository
 import org.codebench.composewebapp.data.competition.CompetitionRepository
 import org.codebench.composewebapp.data.settings.UserPreferencesRepository
@@ -27,15 +27,15 @@ import org.koin.dsl.navigation3.navigation
 
 @OptIn(KoinExperimentalAPI::class)
 val appModule = module {
-    single { HttpClient(CIO) }
+    single { createPlatformHttpClient() }
     single { UserPreferencesRepository(dataStore = get()) }
-    single { AuthRepository(get()) }
+    single { AuthRepository(get(), get()) }
     viewModel { AuthViewModel(get()) }
     single { CompetitionRepository(get(), get()) }
     viewModel { CompetitionSelectionViewModel(get()) }
     viewModel { (competitionId: String) -> CompetitionMainScreenViewModel(competitionId, get()) }
     viewModel { (route: AppRoute.TaskDetails) ->
-        TaskViewModel(route.competitionId, route.taskId, get())
+        TaskViewModel(route.competitionId, route.taskId, route.isOwner, get())
     }
 
     navigation<AppRoute.Login> {
@@ -74,6 +74,6 @@ val appModule = module {
     }
 
     navigation<AppRoute.CompetitionMainScreen> { route ->
-        CompetitionMainScreen(competitionId = route.competitionId)
+        CompetitionMainScreen(competitionId = route.competitionId, isOwner = route.isOwner)
     }
 }

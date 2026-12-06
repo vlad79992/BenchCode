@@ -122,6 +122,7 @@ internal fun ManagedTaskCard(
     onOpen: () -> Unit,
     onResults: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
 ) {
     MockupPanel(Modifier.fillMaxWidth(), ScreenColors.card) {
         MockupHeading("$number · $name")
@@ -134,6 +135,7 @@ internal fun ManagedTaskCard(
         ) {
             FilledTonalButton(onClick = onOpen) { Text(actionLabel) }
             if (onResults != null) TextButton(onClick = onResults) { Text("Решения") }
+            if (onEdit != null) TextButton(onClick = onEdit) { Text("Изменить") }
             if (onDelete != null) DeleteContestItemButton("Удалить задачу $name", onDelete)
         }
     }
@@ -227,7 +229,7 @@ internal fun StudentCodeMockup(student: String = "Дмитрий Иванов") 
     val navigate = LocalMockupAction.current
     val canGoBack = LocalMockupCanGoBack.current
     SolutionReviewScreen(
-        demoSubmissionExamples.first().copy(id = 1042),
+        demoSubmissionExamples.first().copy(id = "1042"),
         title = student,
         breadcrumb = "Участники / Сумма диапазона",
         backLabel = "К списку студентов",

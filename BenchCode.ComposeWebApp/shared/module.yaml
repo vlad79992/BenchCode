@@ -22,14 +22,18 @@ dependencies:
   - $libs.datastore.core
   - $libs.datastore.preferences.core
   - $libs.ktor.client.core
-  - $libs.ktor.client.cio
   - $libs.kotlinx.serialization.json
 
 dependencies@android:
   - $compose.uiTooling
+  - $libs.ktor.client.cio
+
+dependencies@jvm:
+  - $libs.ktor.client.cio
 
 dependencies@web:
   - $libs.navigation3.browser
+  - $libs.ktor.client.js
 
 settings:
   compose:

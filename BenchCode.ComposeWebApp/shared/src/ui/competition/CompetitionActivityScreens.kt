@@ -6,7 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import org.codebench.composewebapp.data.competition.CompetitionRank
+
 import org.codebench.composewebapp.data.competition.CompetitionRepository
 import org.codebench.composewebapp.data.competition.Submission
 import org.codebench.composewebapp.ui.competition.components.RankingTable
@@ -85,7 +85,7 @@ internal fun AllSubmissionsScreen(onOpenSettings: (() -> Unit)? = null, onBack: 
                     val taskId = submission.taskId
                     selected =
                         if (competitionId != null && taskId != null)
-                            repository.submission(competitionId, taskId, submission.id)
+                            repository.submission(submission.id)
                         else submission
                 }
             },
@@ -106,13 +106,27 @@ internal fun CompetitionLeaderboardScreen(
     onBack: () -> Unit,
 ) {
     val repository = koinInject<CompetitionRepository>()
-    var rows by remember(id) { mutableStateOf<List<CompetitionRank>?>(null) }
+    var rows by remember(id) { mutableStateOf<List<LeaderboardRank>?>(null) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var reload by remember(id) { mutableIntStateOf(0) }
     LaunchedEffect(id, reload) {
         error = null
         try {
-            rows = repository.leaderboard(id).rows
+            rows = repository.leaderboard(id).participants
+                .map { participant ->
+                    LeaderboardRank(
+                        place = 0,
+                        displayName = participant.displayName ?: participant.userId,
+                        solvedTasks = participant.submissions
+                            .asSequence()
+                            .filter { it.verdict == 0 }
+                            .map { it.taskId }
+                            .distinct()
+                            .count(),
+                    )
+                }
+                .sortedByDescending(LeaderboardRank::solvedTasks)
+                .mapIndexed { index, row -> row.copy(place = index + 1) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -133,27 +147,26 @@ internal fun CompetitionLeaderboardScreen(
 }
 
 @Composable
-private fun LeaderboardRows(rows: List<CompetitionRank>) {
+private fun LeaderboardRows(rows: List<LeaderboardRank>) {
     if (rows.isEmpty()) {
-        Text("В рейтинге пока нет зачтённых решений.")
+        Text("В соревновании пока нет участников.")
         return
     }
     RankingTable(
-        headers = listOf("№", "Участник", "Решено", "Время", "Память"),
-        weights = listOf(0.7f, 3.4f, 1.4f, 1.3f, 1.4f),
-        rows =
-            rows.map {
-                listOf(
-                    it.place.toString(),
-                    it.userId,
-                    it.solvedTasks.toString(),
-                    "${it.timeMs} мс",
-                    "${it.memoryKb} КБ",
-                )
-            },
+        headers = listOf("№", "Участник", "Решено"),
+        weights = listOf(0.7f, 3.4f, 1.4f),
+        rows = rows.map {
+            listOf(it.place.toString(), it.displayName, it.solvedTasks.toString())
+        },
         rankColumn = true,
     )
 }
+
+private data class LeaderboardRank(
+    val place: Int,
+    val displayName: String,
+    val solvedTasks: Int,
+)
 
 @Preview(name = "Рейтинг — десктоп", widthDp = 1280, heightDp = 850)
 @Composable
