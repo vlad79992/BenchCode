@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,8 @@ import org.codebench.composewebapp.resources.auth_benchcube
 import org.codebench.composewebapp.resources.jetbrains_mono_regular
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskState
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskViewModel
+import org.codebench.composewebapp.ui.preview.MockupTheme
+import org.codebench.composewebapp.ui.preview.demoSubmissionExamples
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -87,6 +90,12 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
         viewModel::submit,
         viewModel::refresh,
         onTest = viewModel::testPublic,
+        onLogo = {
+            val home = backstack.indexOfLast { it == AppRoute.CompetitionSelection }
+            if (home >= 0) {
+                while (backstack.lastIndex > home) backstack.removeAt(backstack.lastIndex)
+            }
+        },
         onSubmissions = {
             viewModel.loadSubmissions(reset = true)
             showSubmissions = true
@@ -441,8 +450,9 @@ private fun TaskEditor(
                     }
                 }
                 if (!state.busy && result?.status != 0) {
+                    val actionPadding = if (overlap < 0.dp) 12.dp - overlap else 0.dp
                     FlowRow(
-                        Modifier.align(Alignment.End),
+                        Modifier.align(Alignment.End).padding(top = actionPadding),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (onTest != null) {
@@ -655,6 +665,7 @@ internal fun resultLabel(result: Submission): String =
         else -> "Статус неизвестен"
     }
 
+@Preview(name = "Задача — компьютер", widthDp = 1440, heightDp = 900)
 @PreviewScreenSizes
 @Composable
 private fun TaskScreenPreview() {
@@ -675,8 +686,14 @@ private fun TaskResultPreview() {
 
 @Composable
 private fun TaskPreview(result: Submission? = null) {
-    MaterialTheme {
-        TaskContent(taskPreviewState(result), {}, {}, {}, {}, {}, {}, {})
+    MockupTheme {
+        TaskDemoScreen(
+            "Сумма диапазона",
+            {},
+            {},
+            submissions = demoSubmissionExamples,
+            initialResult = result,
+        )
     }
 }
 
@@ -689,11 +706,12 @@ internal fun TaskDemoScreen(
     submissions: List<Submission> = emptyList(),
     totalTests: Int? = null,
     onSubmitted: (Submission) -> Unit = {},
+    initialResult: Submission? = null,
 ) {
     var state by
         remember(title, details) {
             mutableStateOf(
-                if (details == null) taskPreviewState(title = title)
+                if (details == null) taskPreviewState(result = initialResult, title = title)
                 else
                     TaskState(
                         task = details,
@@ -716,7 +734,7 @@ internal fun TaskDemoScreen(
     }
     val pending = (state.publicResult ?: state.result)?.takeIf { it.status == 0 }
     LaunchedEffect(pending?.id) {
-        if (pending != null) {
+        if (pending != null && pending !== initialResult) {
             kotlinx.coroutines.delay(750)
             val isPublic = state.publicResult != null
             val count = if (isPublic) state.task?.publicTests.orEmpty().size else totalTests ?: 10

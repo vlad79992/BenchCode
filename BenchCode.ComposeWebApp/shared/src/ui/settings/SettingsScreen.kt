@@ -1,72 +1,56 @@
 package org.codebench.composewebapp.ui.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.PreviewLightDark
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.*
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewScreenSizes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.codebench.composewebapp.data.auth.AuthRepository
+import org.codebench.composewebapp.data.settings.UserPreferencesRepository
+import org.codebench.composewebapp.navigation.AppRoute
 import org.codebench.composewebapp.navigation.LocalNavBackStack
-import org.codebench.composewebapp.ui.settings.viewmodels.SettingsViewModel
-import org.codebench.composewebapp.ui.theme.AppTheme
-import org.koin.compose.viewmodel.koinViewModel
+import org.codebench.composewebapp.ui.preview.MiniProfileMockup
+import org.codebench.composewebapp.ui.preview.ProfileScreen
+import org.koin.compose.koinInject
 
 @Composable
 fun Settings() {
-    val viewmodel = koinViewModel<SettingsViewModel>()
-    val counter by viewmodel.counter.collectAsStateWithLifecycle()
+    val auth = koinInject<AuthRepository>()
+    val preferences = koinInject<UserPreferencesRepository>()
     val backstack = LocalNavBackStack.current
+    val scope = rememberCoroutineScope()
+    var signingOut by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
 
-    SettingsContent(
-        counter,
+    ProfileScreen(
+        name = "Аккаунт BenchCode",
         onBack = { backstack.removeAt(backstack.lastIndex) },
-        onIncrement = viewmodel::incrementCounter,
+        onSignOut = {
+            signingOut = true
+            error = null
+            scope.launch {
+                try {
+                    preferences.clearTokens()
+                    auth.clearSession()
+                    backstack.add(AppRoute.Login)
+                    while (backstack.size > 1) backstack.removeAt(0)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    error = "Не удалось выйти из аккаунта. Попробуйте ещё раз."
+                } finally {
+                    signingOut = false
+                }
+            }
+        },
+        signingOut = signingOut,
+        error = error,
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SettingsContent(counter: Int, onBack: () -> Unit, onIncrement: () -> Unit) {
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        TextButton(onClick = onBack) { Text("Назад") }
-        Text(
-            text = "Счётчик кликов: $counter",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-        Button(
-            onClick = onIncrement,
-            modifier = Modifier.width(200.dp),
-        ) {
-            Text("Увеличить счётчик")
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        LoadingIndicator(modifier = Modifier.height(150.dp).width(150.dp))
-    }
-}
-
-@PreviewLightDark
+@Preview(name = "Профиль — компьютер", widthDp = 1440, heightDp = 900)
+@PreviewScreenSizes
 @Composable
 private fun SettingsPreview() {
-    AppTheme { SettingsContent(counter = 3, onBack = {}, onIncrement = {}) }
+    MiniProfileMockup()
 }

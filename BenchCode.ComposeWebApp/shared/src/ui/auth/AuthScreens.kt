@@ -256,88 +256,96 @@ private fun AuthLayout(
     state: AuthState,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 900.dp
-            val availableHeight = maxHeight
-            val panelHeight =
-                if (wide) (availableHeight - 112.dp).coerceIn(480.dp, 720.dp) else 480.dp
-            AuthCloudBackground(Modifier.matchParentSize())
-            Column(
-                Modifier.fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        horizontal = if (wide) 48.dp else 20.dp,
-                        vertical = 16.dp,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    AppTheme {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val wide = maxWidth >= 900.dp
+                val availableHeight = maxHeight
+                val panelHeight =
+                    if (wide) (availableHeight - 112.dp).coerceIn(480.dp, 720.dp) else 480.dp
+                AuthCloudBackground(Modifier.matchParentSize())
+                Column(
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = if (wide) 48.dp else 20.dp,
+                            vertical = 16.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    Image(painterResource(Res.drawable.auth_benchcube), null, Modifier.size(44.dp))
-                    Text(
-                        "BenchCode",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth()
-                        .heightIn(min = (availableHeight - 120.dp).coerceAtLeast(460.dp)),
-                    horizontalArrangement = Arrangement.spacedBy(36.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (wide) {
-                        AuthIllustration(
-                            maxArtworkHeight = (availableHeight - 310.dp).coerceIn(180.dp, 520.dp),
-                            modifier = Modifier.weight(1.25f).heightIn(min = panelHeight),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Image(
+                            painterResource(Res.drawable.auth_benchcube),
+                            null,
+                            Modifier.size(44.dp),
+                        )
+                        Text(
+                            "BenchCode",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        ElevatedCard(
-                            Modifier.widthIn(max = if (wide) 480.dp else 380.dp),
-                            shape = RoundedCornerShape(if (wide) 36.dp else 24.dp),
-                            colors =
-                                CardDefaults.elevatedCardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ),
-                        ) {
-                            Column(
-                                Modifier.width(if (wide) 480.dp else 380.dp)
-                                    .heightIn(min = panelHeight)
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement =
-                                    Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = (availableHeight - 120.dp).coerceAtLeast(460.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(36.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (wide) {
+                            AuthIllustration(
+                                maxArtworkHeight =
+                                    (availableHeight - 310.dp).coerceIn(180.dp, 520.dp),
+                                modifier = Modifier.weight(1.25f).heightIn(min = panelHeight),
+                            )
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            ElevatedCard(
+                                Modifier.widthIn(max = if (wide) 480.dp else 380.dp),
+                                shape = RoundedCornerShape(if (wide) 36.dp else 24.dp),
+                                colors =
+                                    CardDefaults.elevatedCardColors(
+                                        containerColor =
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                    ),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                Column(
+                                    Modifier.width(if (wide) 480.dp else 380.dp)
+                                        .heightIn(min = panelHeight)
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                                 ) {
-                                    Image(
-                                        painterResource(Res.drawable.auth_benchcube),
-                                        null,
-                                        Modifier.size(26.dp),
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Image(
+                                            painterResource(Res.drawable.auth_benchcube),
+                                            null,
+                                            Modifier.size(26.dp),
+                                        )
+                                        Text(
+                                            "BenchCode",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
                                     Text(
-                                        "BenchCode",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        title,
+                                        style = MaterialTheme.typography.headlineLarge,
                                         fontWeight = FontWeight.Bold,
                                     )
+                                    content()
+                                    state.message?.let {
+                                        Text(it, color = MaterialTheme.colorScheme.error)
+                                    }
+                                    if (state.submitting)
+                                        CircularProgressIndicator(Modifier.size(24.dp))
                                 }
-                                Text(
-                                    title,
-                                    style = MaterialTheme.typography.headlineLarge,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                content()
-                                state.message?.let {
-                                    Text(it, color = MaterialTheme.colorScheme.error)
-                                }
-                                if (state.submitting)
-                                    CircularProgressIndicator(Modifier.size(24.dp))
                             }
                         }
                     }
@@ -380,17 +388,17 @@ private fun AuthIllustration(maxArtworkHeight: Dp, modifier: Modifier = Modifier
 @PreviewScreenSizes
 @Composable
 private fun LoginPreview() {
-    AppTheme { LoginContent(AuthState(), { _, _ -> }, {}, {}) }
+    LoginContent(AuthState(), { _, _ -> }, {}, {})
 }
 
 @PreviewScreenSizes
 @Composable
 private fun RegistrationPreview() {
-    AppTheme { RegistrationContent(AuthState(), { _, _ -> }, {}, {}) }
+    RegistrationContent(AuthState(), { _, _ -> }, {}, {})
 }
 
 @PreviewScreenSizes
 @Composable
 private fun RegistrationPasswordPreview() {
-    AppTheme { RegistrationPasswordContent(AuthState(), { _, _ -> }, {}, {}, {}) }
+    RegistrationPasswordContent(AuthState(), { _, _ -> }, {}, {}, {})
 }

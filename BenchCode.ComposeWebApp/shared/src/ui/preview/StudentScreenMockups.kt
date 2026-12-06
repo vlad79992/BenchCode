@@ -4,14 +4,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,6 +26,7 @@ import org.codebench.composewebapp.ui.competition.*
 import org.codebench.composewebapp.ui.competition.TaskSubmissionsScreen
 import org.codebench.composewebapp.ui.competition.components.CompetitionGrid
 import org.codebench.composewebapp.ui.competition.components.CompetitionTileCard
+import org.codebench.composewebapp.ui.competition.components.JoinCompetitionControls
 import org.codebench.composewebapp.ui.competition.languageName
 import org.codebench.composewebapp.ui.competition.resultLabel
 import org.jetbrains.compose.resources.DrawableResource
@@ -54,8 +50,69 @@ internal fun HomeMockup(
     joinable: List<CompetitionDraft> = emptyList(),
 ) {
     val navigate = LocalMockupAction.current
-    var filter by rememberSaveable { mutableStateOf("Все") }
-    ScreenMockup(homeMode = organizing) {
+    val starts = listOf("25 нояб., 09:00", "1 дек., 10:00", "15 нояб., 09:00")
+    val ends = listOf("4 дек., 18:00", "3 дек., 18:00", "20 нояб., 18:00")
+    val samples = contestNames.mapIndexed { i, name ->
+        CompetitionTile(
+            name,
+            starts[i],
+            ends[i],
+            if (organizing && i == 1) 0 else listOf(24, 12, 18)[i],
+            when {
+                i == 2 -> "Завершено"
+                organizing && i == 1 -> "Черновик"
+                else -> "Активно"
+            },
+            when {
+                organizing && i == 1 -> "edit-sample:$name"
+                organizing -> "manage:$name"
+                else -> "competition:$name"
+            },
+        )
+    }
+    val tiles =
+        drafts.map {
+            CompetitionTile(
+                it.name,
+                "—",
+                it.deadline.ifBlank { "Без срока" },
+                if (organizing) 0 else 1,
+                if (it.published) "Активно" else "Черновик",
+                when {
+                    organizing && !it.published -> "edit-draft:${it.code}"
+                    organizing -> "draft:${it.code}"
+                    else -> "join-draft:${it.code}"
+                },
+            )
+        } + samples.filter { sample -> drafts.none { it.name == sample.title } }
+    HomeScreenContent(
+        organizing,
+        onCreate = { navigate("Создать соревнование") },
+        joinControls = { DemoJoinCompetitionControls(joinable, it) },
+    ) { filter ->
+        val visible = tiles.filter {
+            when (filter) {
+                "Активные" -> it.status == "Активно"
+                "Черновики" -> it.status == "Черновик"
+                "Завершённые" -> it.status == "Завершено"
+                else -> true
+            }
+        }
+        if (visible.isEmpty()) MockupCaption("Соревнований с таким статусом пока нет.")
+        HomeCompetitionCards(visible, organizing, navigate)
+    }
+}
+
+@Composable
+internal fun HomeScreenContent(
+    organizing: Boolean,
+    onCreate: () -> Unit,
+    joinControls: @Composable (Boolean) -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
+    competitions: @Composable (String) -> Unit,
+) {
+    var filter by rememberSaveable(organizing) { mutableStateOf("Все") }
+    ScreenMockup(homeMode = organizing, onOpenSettings = onOpenSettings) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth < 640.dp
             MockupPanel(
@@ -76,16 +133,15 @@ internal fun HomeMockup(
                                     "Добавьте задачи, поделитесь кодом с участниками и следите за их результатами."
                                 )
                                 CreateCompetitionButton(
-                                    modifier = if (compact) Modifier.fillMaxWidth() else Modifier
-                                ) {
-                                    navigate("Создать соревнование")
-                                }
+                                    modifier = if (compact) Modifier.fillMaxWidth() else Modifier,
+                                    onClick = onCreate,
+                                )
                             } else {
                                 HomeSectionTitle("Присоединиться к соревнованию")
                                 MockupCaption(
                                     "Введите код, который вам выдал преподаватель или организатор."
                                 )
-                                JoinCompetitionControls(joinable, compact)
+                                joinControls(compact)
                             }
                         }
                         if (showArtwork) {
@@ -110,51 +166,7 @@ internal fun HomeMockup(
                 )
             }
         }
-        val starts = listOf("25 нояб., 09:00", "1 дек., 10:00", "15 нояб., 09:00")
-        val ends = listOf("4 дек., 18:00", "3 дек., 18:00", "20 нояб., 18:00")
-        val samples = contestNames.mapIndexed { i, name ->
-            CompetitionTile(
-                name,
-                starts[i],
-                ends[i],
-                if (organizing && i == 1) 0 else listOf(24, 12, 18)[i],
-                when {
-                    i == 2 -> "Завершено"
-                    organizing && i == 1 -> "Черновик"
-                    else -> "Активно"
-                },
-                when {
-                    organizing && i == 1 -> "edit-sample:$name"
-                    organizing -> "manage:$name"
-                    else -> "competition:$name"
-                },
-            )
-        }
-        val tiles =
-            drafts.map {
-                CompetitionTile(
-                    it.name,
-                    "—",
-                    it.deadline.ifBlank { "Без срока" },
-                    if (organizing) 0 else 1,
-                    if (it.published) "Активно" else "Черновик",
-                    when {
-                        organizing && !it.published -> "edit-draft:${it.code}"
-                        organizing -> "draft:${it.code}"
-                        else -> "join-draft:${it.code}"
-                    },
-                )
-            } + samples.filter { sample -> drafts.none { it.name == sample.title } }
-        val visible = tiles.filter {
-            when (filter) {
-                "Активные" -> it.status == "Активно"
-                "Черновики" -> it.status == "Черновик"
-                "Завершённые" -> it.status == "Завершено"
-                else -> true
-            }
-        }
-        if (visible.isEmpty()) MockupCaption("Соревнований с таким статусом пока нет.")
-        HomeCompetitionCards(visible, organizing, navigate)
+        competitions(filter)
     }
 }
 
@@ -233,7 +245,7 @@ private fun HomeSectionTitle(text: String) {
 }
 
 @Composable
-private fun JoinCompetitionControls(joinable: List<CompetitionDraft>, compact: Boolean) {
+private fun DemoJoinCompetitionControls(joinable: List<CompetitionDraft>, compact: Boolean) {
     var code by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val navigate = LocalMockupAction.current
@@ -253,60 +265,23 @@ private fun JoinCompetitionControls(joinable: List<CompetitionDraft>, compact: B
             else navigate("join-draft:$normalized")
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = code,
-                onValueChange = {
-                    code = it
-                    error = null
-                },
-                isError = error != null,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { join() }),
-                modifier =
-                    (if (compact) Modifier.fillMaxWidth() else Modifier.width(300.dp)).heightIn(
-                        min = 56.dp
-                    ),
-                placeholder = { Text("Код соревнования") },
-                singleLine = true,
-                colors =
-                    OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                        focusedBorderColor = ScreenColors.purple,
-                        unfocusedBorderColor = ScreenColors.border,
-                    ),
-                shape = RoundedCornerShape(6.dp),
-            )
-            Button(
-                onClick = ::join,
-                modifier =
-                    (if (compact) Modifier.fillMaxWidth() else Modifier).heightIn(min = 56.dp),
-                shape = RoundedCornerShape(8.dp),
-            ) {
-                HomeButtonLabel("Присоединиться к соревнованию", Res.drawable.mockup_join_link)
-            }
-        }
-        error?.let {
-            Text(
-                it,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
+    JoinCompetitionControls(
+        compact,
+        code,
+        error,
+        onCodeChange = {
+            code = it
+            error = null
+        },
+        onJoin = ::join,
+    )
 }
 
 private const val demoCompetitionCode = "CPP101"
 private val demoCompetitionCodePattern = Regex("[A-Z0-9]{6}")
 
 @Composable
-private fun HomeButtonLabel(text: String, icon: DrawableResource) {
+internal fun HomeButtonLabel(text: String, icon: DrawableResource) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -388,6 +363,8 @@ internal fun ContestMockupRow(
     badge: String? = null,
     action: String = "Открыть",
     destination: String = "manage",
+    onOpen: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     MockupPanel(Modifier.fillMaxWidth(), ScreenColors.card, padding = 20) {
         Row(
@@ -417,7 +394,9 @@ internal fun ContestMockupRow(
                         else -> VerdictMockup(it, it != "Неверный ответ" && it != "Ошибка")
                     }
                 }
-                MockupButton(action, action = destination)
+                if (onOpen == null) MockupButton(action, action = destination)
+                else MockupPill(action, ScreenColors.purple, Color.White, onClick = onOpen)
+                if (onDelete != null) DeleteContestItemButton("Удалить задачу $title", onDelete)
             }
         }
     }
@@ -487,7 +466,32 @@ internal fun MySolutionsMockup(attempts: Map<Pair<String, String>, List<Submissi
         )
         return
     }
-    ScreenMockup(solutions = true) {
+    val samples = demoSubmissionExamples.map { submission ->
+        SolutionListItem(contestNames.first(), "Сумма диапазона", submission)
+    }
+    val actual = attempts.flatMap { (key, solutions) ->
+        solutions.map { SolutionListItem(key.first, key.second, it) }
+    }
+    MySolutionsContent(actual + samples, onOpen = { selected = it.task to it.submission })
+}
+
+internal data class SolutionListItem(
+    val competition: String,
+    val task: String,
+    val submission: Submission,
+)
+
+@Composable
+internal fun MySolutionsContent(
+    items: List<SolutionListItem>,
+    onOpen: (SolutionListItem) -> Unit,
+    busy: Boolean = false,
+    error: String? = null,
+    onRetry: () -> Unit = {},
+    onLoadMore: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
+) {
+    ScreenMockup(solutions = true, onOpenSettings = onOpenSettings) {
         MockupTitle("Мои решения")
         MockupCaption("История отправленных решений по всем соревнованиям")
         var competition by rememberSaveable { mutableStateOf<String?>(null) }
@@ -497,49 +501,42 @@ internal fun MySolutionsMockup(attempts: Map<Pair<String, String>, List<Submissi
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SolutionFilter("Все соревнования", contestNames, competition) { competition = it }
-            SolutionFilter("Все языки", listOf("C++ 23", "Python"), language) { language = it }
-            SolutionFilter("Все статусы", listOf("Зачтено", "Неверный ответ"), verdict) {
+            SolutionFilter(
+                "Все соревнования",
+                items.map { it.competition }.filter(String::isNotBlank).distinct(),
+                competition,
+            ) {
+                competition = it
+            }
+            SolutionFilter(
+                "Все языки",
+                items.mapNotNull { it.submission.language?.let(::languageName) }.distinct(),
+                language,
+            ) {
+                language = it
+            }
+            SolutionFilter(
+                "Все статусы",
+                items.map { solutionStatus(it.submission) }.distinct(),
+                verdict,
+            ) {
                 verdict = it
             }
         }
-        attempts.forEach { (key, solutions) ->
-            solutions
-                .filter { solution ->
-                    (competition == null || key.first == competition) &&
-                        (language == null || solution.language?.let(::languageName) == language) &&
-                        (verdict == null ||
-                            (if (solution.verdict == 0) "Зачтено" else resultLabel(solution)) ==
-                                verdict)
-                }
-                .forEach { solution ->
-                    MockupPanel(Modifier.fillMaxWidth(), ScreenColors.card) {
-                        MockupHeading(key.second)
-                        MockupCaption(
-                            "Отправка №${solution.id} · ${solution.language?.let(::languageName).orEmpty()}"
-                        )
-                        Button(onClick = { selected = key.second to solution }) { Text("Открыть") }
-                    }
-                }
+        val visible = items.filter {
+            (competition == null || it.competition == competition) &&
+                (language == null || it.submission.language?.let(::languageName) == language) &&
+                (verdict == null || solutionStatus(it.submission) == verdict)
         }
-        val tasks = listOf("Сумма диапазона", "Разворот массива", "Поиск элемента")
-        val meta =
-            listOf(
-                "C++: базовый спринт · C++ 23",
-                "C++: базовый спринт · C++ 23",
-                "Алгоритмы на графах · Python",
+        if (error != null) CompetitionError(error, onRetry)
+        if (busy) androidx.compose.material3.CircularProgressIndicator()
+        if (visible.isEmpty() && !busy && error == null) {
+            MockupCaption(
+                if (items.isEmpty()) "Решений пока нет." else "По выбранным фильтрам решений нет."
             )
-        val dates = listOf("25 нояб., 18:42", "25 нояб., 18:30", "24 нояб., 14:12")
-        val measurements = listOf("18 мс · 2,4 МБ", "24 мс · 3,1 МБ", "12 мс · 2,1 МБ")
-        val visible =
-            tasks.indices.filter { index ->
-                (competition == null || meta[index].substringBefore(" · ") == competition) &&
-                    (language == null || meta[index].substringAfter(" · ") == language) &&
-                    (verdict == null || verdict == if (index == 1) "Неверный ответ" else "Зачтено")
-            }
-        if (visible.isEmpty()) MockupCaption("По выбранным фильтрам решений нет.")
-        visible.forEach { index ->
-            val task = tasks[index]
+        }
+        visible.forEach { item ->
+            val submission = item.submission
             MockupPanel(Modifier.fillMaxWidth(), ScreenColors.card) {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -548,43 +545,50 @@ internal fun MySolutionsMockup(attempts: Map<Pair<String, String>, List<Submissi
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            task,
+                            item.task,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
-                        MockupCaption(meta[index])
-                        MockupCaption(dates[index])
+                        val meta =
+                            listOfNotNull(
+                                item.competition.takeIf { it.isNotBlank() },
+                                submission.language?.let(::languageName),
+                            )
+                        if (meta.isNotEmpty()) MockupCaption(meta.joinToString(" · "))
+                        submission.submittedAt?.let { MockupCaption(it) }
                     }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        VerdictMockup(if (index == 1) "Неверный ответ" else "Зачтено", index != 1)
-                        Text(measurements[index], style = MaterialTheme.typography.bodySmall)
-                        Button(
-                            onClick = {
-                                selected =
-                                    task to
-                                        Submission(
-                                            3 - index,
-                                            1,
-                                            verdict = if (index == 1) 1 else 0,
-                                            language = if (index == 2) 4 else 0,
-                                            submittedAt = dates[index],
-                                            timeMs = listOf(18, 24, 12)[index],
-                                            memoryKb = listOf(2458, 3174, 2150)[index],
-                                        )
-                            }
-                        ) {
-                            Text("Открыть")
+                        VerdictMockup(
+                            solutionStatus(submission),
+                            submission.status == 1 && submission.verdict == 0,
+                        )
+                        val measurements =
+                            listOfNotNull(
+                                submission.timeMs?.let { "$it мс" },
+                                submission.memoryKb?.let(::formatSolutionMemory),
+                            )
+                        if (measurements.isNotEmpty()) {
+                            Text(
+                                measurements.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
+                        Button(onClick = { onOpen(item) }, enabled = !busy) { Text("Открыть") }
                     }
                 }
             }
         }
+        if (onLoadMore != null)
+            Button(onClick = onLoadMore, enabled = !busy) { Text("Показать ещё") }
     }
 }
+
+private fun solutionStatus(submission: Submission): String =
+    if (submission.status == 1 && submission.verdict == 0) "Зачтено" else resultLabel(submission)
 
 @Composable
 private fun SolutionFilter(

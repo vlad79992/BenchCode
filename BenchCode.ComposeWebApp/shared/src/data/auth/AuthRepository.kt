@@ -22,6 +22,10 @@ internal class AuthRepository(private val client: HttpClient) {
     var session: AuthSession? = null
         private set
 
+    fun clearSession() {
+        session = null
+    }
+
     suspend fun login(email: String, password: String) {
         val response =
             client.submitForm(

@@ -3,13 +3,10 @@ package org.codebench.composewebapp.ui.competition
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.codebench.composewebapp.data.competition.CompetitionSummary
 import org.codebench.composewebapp.data.competition.CreateTaskRequest
 import org.codebench.composewebapp.data.competition.CreateTestRequest
 import org.codebench.composewebapp.data.competition.TaskSummary
@@ -17,6 +14,7 @@ import org.codebench.composewebapp.navigation.AppRoute
 import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionMainScreenViewModel
 import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionState
+import org.codebench.composewebapp.ui.preview.*
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -26,12 +24,21 @@ fun CompetitionMainScreen(competitionId: String) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
     var showLeaderboard by remember { mutableStateOf(false) }
+    var showSolutions by remember { mutableStateOf(false) }
     var createTask by remember { mutableStateOf(false) }
     var deleteTask by remember { mutableStateOf<TaskSummary?>(null) }
     val competition = state.competition
     val isOwner = competition?.permission == 0
+    if (showSolutions) {
+        AllSubmissionsScreen(onOpenSettings = { backstack.add(AppRoute.Settings) }) {
+            showSolutions = false
+        }
+        return
+    }
     if (showLeaderboard && competition != null) {
-        CompetitionLeaderboardScreen(competitionId, competition.name) { showLeaderboard = false }
+        CompetitionLeaderboardScreen(competitionId, competition.name, isOwner) {
+            showLeaderboard = false
+        }
         return
     }
     if (createTask && competition != null && isOwner) {
@@ -71,22 +78,34 @@ fun CompetitionMainScreen(competitionId: String) {
         }
         return
     }
-    CompetitionContent(
-        state,
-        { backstack.removeAt(backstack.lastIndex) },
-        viewModel::load,
-        onAdd =
-            if (isOwner)
-                ({
-                    viewModel.clearActionError()
-                    createTask = true
-                })
-            else null,
-        onPublish = if (isOwner && competition.status == 0) viewModel::publish else null,
-        onLeaderboard = { showLeaderboard = true },
-        onDelete = if (isOwner) ({ deleteTask = it }) else null,
-    ) { taskId ->
-        backstack.add(AppRoute.TaskDetails(competitionId, taskId))
+    CompositionLocalProvider(
+        LocalMockupCanGoBack provides true,
+        LocalMockupAction provides
+            { action ->
+                when (action) {
+                    "back",
+                    "home" -> backstack.removeAt(backstack.lastIndex)
+                    "solutions" -> showSolutions = true
+                }
+            },
+    ) {
+        CompetitionContent(
+            state,
+            viewModel::load,
+            onAdd =
+                if (isOwner)
+                    ({
+                        viewModel.clearActionError()
+                        createTask = true
+                    })
+                else null,
+            onPublish = if (isOwner && competition.status == 0) viewModel::publish else null,
+            onLeaderboard = { showLeaderboard = true },
+            onOpenSettings = { backstack.add(AppRoute.Settings) },
+            onDelete = if (isOwner) ({ deleteTask = it }) else null,
+        ) { taskId ->
+            backstack.add(AppRoute.TaskDetails(competitionId, taskId))
+        }
     }
     deleteTask?.let { task ->
         AlertDialog(
@@ -111,182 +130,98 @@ fun CompetitionMainScreen(competitionId: String) {
 @Composable
 private fun CompetitionContent(
     state: CompetitionState,
-    onBack: () -> Unit,
     onRetry: () -> Unit,
     onAdd: (() -> Unit)? = null,
     onPublish: (() -> Unit)? = null,
     onDelete: ((TaskSummary) -> Unit)? = null,
     onLeaderboard: (() -> Unit)? = null,
+    onOpenSettings: () -> Unit,
     onOpen: (Int) -> Unit,
 ) {
-    CompetitionPage("Соревнования", "К вводу кода", onBack) {
-        when {
-            state.loading -> CircularProgressIndicator()
-            state.error != null -> CompetitionError(state.error.orEmpty(), onRetry)
-            else -> {
-                state.competition?.let { competition ->
-                    Text(
-                        competition.name,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer
-                            ),
+    val competition = state.competition
+    if (state.loading || state.error != null || competition == null) {
+        ScreenMockup(onOpenSettings = onOpenSettings) {
+            if (state.loading) CircularProgressIndicator()
+            else CompetitionError(state.error ?: "Соревнование не найдено.", onRetry)
+        }
+        return
+    }
+    val tasks: @Composable ColumnScope.() -> Unit = {
+        state.actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (onAdd != null || onPublish != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (onAdd != null)
+                    Button(onClick = onAdd, enabled = !state.saving) { Text("Добавить задачу") }
+                if (onPublish != null) {
+                    FilledTonalButton(
+                        onClick = onPublish,
+                        enabled = state.tasks.isNotEmpty() && !state.saving,
                     ) {
-                        Row(
-                            Modifier.padding(20.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surface,
-                            ) {
-                                Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        competition.name.firstOrNull()?.uppercase() ?: "•",
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                val status =
-                                    when (competition.status) {
-                                        0 -> "Черновик"
-                                        1 -> "В процессе"
-                                        2 -> "Завершено"
-                                        else -> null
-                                    }
-                                status?.let {
-                                    Text(
-                                        it,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                competition.deadline?.let {
-                                    Text(
-                                        "До ${it.replace('T', ' ').take(16)} UTC",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                competition.description?.let { Text(it) }
-                            }
-                        }
-                    }
-                }
-                if (onLeaderboard != null)
-                    OutlinedButton(onClick = onLeaderboard) {
-                        Text("Таблица лидеров")
-                    }
-                Text(
-                    "Задачи",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                state.actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (onAdd != null || onPublish != null) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (onAdd != null)
-                            Button(onClick = onAdd, enabled = !state.saving) {
-                                Text("Добавить задачу")
-                            }
-                        if (onPublish != null)
-                            FilledTonalButton(
-                                onClick = onPublish,
-                                enabled = state.tasks.isNotEmpty() && !state.saving,
-                            ) {
-                                Text("Опубликовать")
-                            }
-                    }
-                }
-                if (state.tasks.isEmpty()) Text("В соревновании пока нет задач")
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    state.tasks.forEachIndexed { index, task ->
-                        Card(
-                            onClick = { onOpen(task.id) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors =
-                                CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Surface(
-                                    shape = MaterialTheme.shapes.medium,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                ) {
-                                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            (index + 1).toString(),
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                                Column(
-                                    Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        task.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    val statusColor =
-                                        if (task.status.startsWith("Ошибка")) {
-                                            MaterialTheme.colorScheme.errorContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        }
-                                    Surface(
-                                        shape = MaterialTheme.shapes.extraLarge,
-                                        color = statusColor,
-                                    ) {
-                                        Text(
-                                            task.status,
-                                            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
-                                    }
-                                }
-                                Button(onClick = { onOpen(task.id) }) {
-                                    Text("Открыть")
-                                }
-                                if (onDelete != null) {
-                                    DeleteContestItemButton("Удалить задачу ${task.name}") {
-                                        if (!state.saving) onDelete(task)
-                                    }
-                                }
-                            }
-                        }
+                        Text("Опубликовать")
                     }
                 }
             }
         }
+        if (state.tasks.isEmpty()) MockupCaption("В соревновании пока нет задач.")
+        val badges = listOf("C", "P", "A")
+        state.tasks.forEachIndexed { index, task ->
+            val open = { onOpen(task.id) }
+            val remove = onDelete?.let { delete -> { if (!state.saving) delete(task) } }
+            if (onAdd != null) {
+                ManagedTaskCard(
+                    number = index + 1,
+                    name = task.name,
+                    languages = task.allowedLanguages,
+                    tests = "Публичных тестов: ${task.publicTestsCount}",
+                    actionLabel = "Открыть",
+                    onOpen = open,
+                    onDelete = remove,
+                )
+            } else {
+                ContestMockupRow(
+                    title = task.name,
+                    subtitle = task.allowedLanguages.joinToString(transform = ::languageName),
+                    status = task.status,
+                    badge = badges[index % badges.size],
+                    onOpen = open,
+                )
+            }
+        }
+    }
+    if (onAdd != null && onLeaderboard != null) {
+        CompetitionManagementContent(
+            title = competition.name,
+            code = competition.id,
+            deadline = competition.deadline,
+            onLeaderboard = onLeaderboard,
+            onOpenSettings = onOpenSettings,
+        ) {
+            competition.description?.let { Text(it) }
+            MockupHeading("Задачи")
+            tasks()
+        }
+    } else {
+        StudentCompetitionContent(
+            title = competition.name,
+            status =
+                when (competition.status) {
+                    0 -> "Черновик"
+                    1 -> "В процессе"
+                    2 -> "Завершено"
+                    else -> null
+                },
+            deadline = competition.deadline?.let { "До ${it.replace('T', ' ').take(16)} UTC" },
+            description = competition.description,
+            onLeaderboard = onLeaderboard,
+            onOpenSettings = onOpenSettings,
+            tasks = tasks,
+        )
     }
 }
 
+@Preview(name = "Соревнование — компьютер", widthDp = 1440, heightDp = 900)
 @PreviewScreenSizes
 @Composable
 private fun CompetitionMainPreview() {
-    MaterialTheme {
-        CompetitionContent(
-            CompetitionState(
-                competition = CompetitionSummary("demo", "Тренировочное соревнование", status = 1),
-                tasks = listOf(TaskSummary(1, "Сумма двух чисел", "Не решена")),
-                loading = false,
-            ),
-            {},
-            {},
-            onOpen = {},
-        )
-    }
+    StudentCompetitionMockup()
 }

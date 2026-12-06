@@ -20,6 +20,8 @@ sealed interface AppRoute : NavKey {
 
     @Serializable data object Settings : AppRoute
 
+    @Serializable data object MySolutions : AppRoute
+
     @Serializable data object CompetitionSelection : AppRoute
 
     @Serializable data class CompetitionMainScreen(val competitionId: String) : AppRoute

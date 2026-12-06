@@ -13,6 +13,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import org.codebench.composewebapp.data.competition.Submission
+import org.codebench.composewebapp.ui.preview.MockupCaption
+import org.codebench.composewebapp.ui.preview.MockupTheme
+import org.codebench.composewebapp.ui.preview.MockupTitle
+import org.codebench.composewebapp.ui.preview.ScreenMockup
+import org.codebench.composewebapp.ui.preview.demoSubmissionExamples
 
 @Composable
 internal fun TaskSubmissionsScreen(
@@ -27,51 +32,52 @@ internal fun TaskSubmissionsScreen(
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    val backLabel =
-        when {
-            selected != null -> "К списку решений"
-            title == null -> "К соревнованиям"
-            else -> "К задаче"
-        }
-    CompetitionPage("Соревнования", backLabel, onBack) {
-        Text(
-            if (selected == null) "Мои решения" else title ?: "Решение №${selected.id}",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
+    if (selected != null) {
+        SolutionReviewScreen(
+            selected,
+            title ?: "Решение №${selected.id}",
+            "Мои решения",
+            "К списку решений",
+            onBack,
         )
+        return
+    }
+    ScreenMockup(onBack = onBack) {
+        MockupTitle("Мои решения", title)
         if (error != null) CompetitionError(error, onRetry)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (selected == null) {
-            title?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (submissions?.isEmpty() == true) {
-                Text(
-                    if (title == null) "У вас пока нет отправленных решений."
-                    else "По этой задаче пока нет отправленных решений."
-                )
-            }
-            submissions.orEmpty().forEach { submission ->
-                SubmissionCard(submission) {
-                    Button(onClick = { onOpen(submission) }, enabled = !busy) {
-                        Text("Открыть")
-                    }
-                }
-            }
-            if (hasMore)
-                OutlinedButton(onClick = onLoadMore, enabled = !busy) {
-                    Text("Показать ещё")
-                }
-        } else {
-            Text(
-                listOfNotNull(
-                        "Отправка №${selected.id}",
-                        selected.language?.let(::languageName),
-                        selected.competitionId,
-                    )
-                    .joinToString(" · "),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (submissions?.isEmpty() == true) {
+            MockupCaption(
+                if (title == null) "У вас пока нет отправленных решений."
+                else "По этой задаче пока нет отправленных решений."
             )
-            SolutionReviewContent(selected, "К списку решений", onBack)
         }
+        submissions.orEmpty().forEach { submission ->
+            SubmissionCard(submission) {
+                Button(onClick = { onOpen(submission) }, enabled = !busy) {
+                    Text("Открыть")
+                }
+            }
+        }
+        if (hasMore) OutlinedButton(onClick = onLoadMore, enabled = !busy) { Text("Показать ещё") }
+    }
+}
+
+@Composable
+internal fun SolutionReviewScreen(
+    submission: Submission,
+    title: String,
+    breadcrumb: String,
+    backLabel: String,
+    onBack: () -> Unit,
+) {
+    ScreenMockup(onBack = onBack) {
+        MockupTitle(title, breadcrumb)
+        MockupCaption(
+            listOfNotNull("Отправка №${submission.id}", submission.language?.let(::languageName))
+                .joinToString(" · ")
+        )
+        SolutionReviewContent(submission, backLabel, onBack)
     }
 }
 
@@ -235,23 +241,22 @@ private fun testCount(submission: Submission): String? =
 private fun measurements(submission: Submission): List<String> =
     listOfNotNull(
         submission.timeMs?.let { "$it мс" },
-        submission.memoryKb?.let { kb ->
-            val tenths = (kb.toLong() * 10 + 512) / 1024
-            if (tenths < 10) "$kb КБ" else "${tenths / 10},${tenths % 10} МБ"
-        },
+        submission.memoryKb?.let(::formatSolutionMemory),
     )
 
-@Preview(name = "Мои решения — десктоп", widthDp = 1280, heightDp = 860)
+internal fun formatSolutionMemory(kb: Int): String {
+    val tenths = (kb.toLong() * 10 + 512) / 1024
+    return if (tenths < 10) "$kb КБ" else "${tenths / 10},${tenths % 10} МБ"
+}
+
+@Preview(name = "Мои решения по задаче — компьютер", widthDp = 1280, heightDp = 860)
 @PreviewScreenSizes
 @Composable
 private fun TaskSubmissionsPreview() {
-    MaterialTheme {
+    MockupTheme {
         TaskSubmissionsScreen(
             "Сумма диапазона",
-            listOf(
-                Submission(3, 1, verdict = 0, language = 0, timeMs = 18, memoryKb = 2458),
-                Submission(2, 1, verdict = 1, language = 0),
-            ),
+            demoSubmissionExamples,
             null,
             false,
             null,

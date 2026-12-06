@@ -10,10 +10,11 @@ import org.codebench.composewebapp.data.competition.CompetitionRank
 import org.codebench.composewebapp.data.competition.CompetitionRepository
 import org.codebench.composewebapp.data.competition.Submission
 import org.codebench.composewebapp.ui.competition.components.RankingTable
+import org.codebench.composewebapp.ui.preview.*
 import org.koin.compose.koinInject
 
 @Composable
-internal fun AllSubmissionsScreen(onBack: () -> Unit) {
+internal fun AllSubmissionsScreen(onOpenSettings: (() -> Unit)? = null, onBack: () -> Unit) {
     val repository = koinInject<CompetitionRepository>()
     val scope = rememberCoroutineScope()
     var submissions by remember { mutableStateOf<List<Submission>?>(null) }
@@ -47,31 +48,61 @@ internal fun AllSubmissionsScreen(onBack: () -> Unit) {
         hasMore = items.size == 20
     }
     LaunchedEffect(repository) { load(true) }
-    TaskSubmissionsScreen(
-        title = null,
-        submissions = submissions,
-        selected = selected,
-        busy = busy,
-        error = error,
-        hasMore = hasMore,
-        onBack = { if (selected == null) onBack() else selected = null },
-        onOpen = { submission ->
-            request {
-                val competitionId = submission.competitionId
-                val taskId = submission.taskId
-                selected =
-                    if (competitionId != null && taskId != null)
-                        repository.submission(competitionId, taskId, submission.id)
-                    else submission
-            }
-        },
-        onLoadMore = { load(false) },
-        onRetry = { load(true) },
-    )
+    selected?.let { submission ->
+        TaskSubmissionsScreen(
+            title = null,
+            submissions = emptyList(),
+            selected = submission,
+            busy = false,
+            error = null,
+            hasMore = false,
+            onBack = { selected = null },
+            onOpen = {},
+            onLoadMore = {},
+            onRetry = {},
+        )
+        return
+    }
+    CompositionLocalProvider(
+        LocalMockupCanGoBack provides true,
+        LocalMockupAction provides { action -> if (action == "back" || action == "home") onBack() },
+    ) {
+        MySolutionsContent(
+            items =
+                submissions.orEmpty().map {
+                    SolutionListItem(
+                        competition = it.competitionId?.let { id -> "Соревнование $id" }.orEmpty(),
+                        task = it.taskId?.let { id -> "Задача №$id" } ?: "Отправка №${it.id}",
+                        submission = it,
+                    )
+                },
+            onOpen = { item ->
+                request {
+                    val submission = item.submission
+                    val competitionId = submission.competitionId
+                    val taskId = submission.taskId
+                    selected =
+                        if (competitionId != null && taskId != null)
+                            repository.submission(competitionId, taskId, submission.id)
+                        else submission
+                }
+            },
+            busy = busy,
+            error = error,
+            onRetry = { load(true) },
+            onLoadMore = if (hasMore) ({ load(false) }) else null,
+            onOpenSettings = onOpenSettings,
+        )
+    }
 }
 
 @Composable
-internal fun CompetitionLeaderboardScreen(id: String, title: String, onBack: () -> Unit) {
+internal fun CompetitionLeaderboardScreen(
+    id: String,
+    title: String,
+    fromManagement: Boolean,
+    onBack: () -> Unit,
+) {
     val repository = koinInject<CompetitionRepository>()
     var rows by remember(id) { mutableStateOf<List<CompetitionRank>?>(null) }
     var error by remember(id) { mutableStateOf<String?>(null) }
@@ -86,13 +117,14 @@ internal fun CompetitionLeaderboardScreen(id: String, title: String, onBack: () 
             error = failure.message ?: "Не удалось загрузить рейтинг."
         }
     }
-    CompetitionPage("Соревнования", "К соревнованию", onBack) {
-        Text("Таблица лидеров", style = MaterialTheme.typography.headlineLarge)
-        Text(title, style = MaterialTheme.typography.titleMedium)
+    LeaderboardContent(title, fromManagement, onBack) {
         when {
             error != null -> CompetitionError(error.orEmpty()) { reload++ }
             rows == null -> CircularProgressIndicator()
-            else -> LeaderboardRows(rows.orEmpty())
+            else -> {
+                MockupCaption("Участников в рейтинге: ${rows.orEmpty().size}")
+                LeaderboardRows(rows.orEmpty())
+            }
         }
     }
 }
@@ -123,7 +155,5 @@ private fun LeaderboardRows(rows: List<CompetitionRank>) {
 @Preview(name = "Рейтинг — десктоп", widthDp = 1280, heightDp = 850)
 @Composable
 private fun CompetitionLeaderboardPreview() {
-    MaterialTheme {
-        LeaderboardRows(listOf(CompetitionRank(1, "Участник 1", 4, 18, 2458)))
-    }
+    LeaderboardMockup()
 }
