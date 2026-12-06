@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import org.codebench.composewebapp.data.competition.Submission
+import org.codebench.composewebapp.ui.navigation.TrackScreenView
 import org.codebench.composewebapp.ui.preview.MockupCaption
 import org.codebench.composewebapp.ui.preview.MockupTheme
 import org.codebench.composewebapp.ui.preview.MockupTitle
@@ -42,6 +43,7 @@ internal fun TaskSubmissionsScreen(
         )
         return
     }
+    TrackScreenView("/task/my-solutions")
     ScreenMockup(onBack = onBack) {
         MockupTitle("Мои решения", title)
         if (error != null) CompetitionError(error, onRetry)
@@ -71,6 +73,7 @@ internal fun SolutionReviewScreen(
     backLabel: String,
     onBack: () -> Unit,
 ) {
+    TrackScreenView("/solution", submission.id)
     ScreenMockup(onBack = onBack) {
         MockupTitle(title, breadcrumb)
         MockupCaption(

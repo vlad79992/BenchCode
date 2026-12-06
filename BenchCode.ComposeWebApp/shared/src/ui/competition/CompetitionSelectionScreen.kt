@@ -14,6 +14,7 @@ import org.codebench.composewebapp.ui.competition.components.JoinCompetitionCont
 import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionSelectionViewModel
 import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionsState
 import org.codebench.composewebapp.ui.competition.viewmodels.JoinState
+import org.codebench.composewebapp.ui.navigation.TrackScreenView
 import org.codebench.composewebapp.ui.preview.*
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -64,6 +65,7 @@ internal fun CompetitionSelectionContent(
         if (join.competitionId != null) showCreate = false
     }
     if (showCreate) {
+        TrackScreenView("/competitions/create")
         CompetitionEditorScreen(
             onBack = { showCreate = false },
             saving = join.loading,
@@ -85,6 +87,7 @@ internal fun CompetitionSelectionContent(
         AllSubmissionsScreen(onOpenSettings = onOpenSettings) { showSolutions = false }
         return
     }
+    TrackScreenView("/competitions")
     CompositionLocalProvider(
         LocalMockupAction provides
             { action ->

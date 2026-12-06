@@ -28,12 +28,14 @@ import org.codebench.composewebapp.resources.*
 import org.codebench.composewebapp.ui.auth.viewmodels.AuthField
 import org.codebench.composewebapp.ui.auth.viewmodels.AuthState
 import org.codebench.composewebapp.ui.auth.viewmodels.AuthViewModel
+import org.codebench.composewebapp.ui.navigation.TrackScreenView
 import org.codebench.composewebapp.ui.theme.AppTheme
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 internal fun LoginScreen(initialEmail: String? = null) {
+    TrackScreenView("/login")
     val viewModel = koinViewModel<AuthViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
@@ -82,6 +84,7 @@ private fun LoginContent(
 
 @Composable
 internal fun RegistrationScreen() {
+    TrackScreenView("/registration")
     val viewModel = koinViewModel<AuthViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
@@ -133,6 +136,7 @@ private fun RegistrationContent(
 
 @Composable
 internal fun RegistrationPasswordScreen(profile: AppRoute.RegistrationPassword) {
+    TrackScreenView("/registration/password")
     val viewModel = koinViewModel<AuthViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current

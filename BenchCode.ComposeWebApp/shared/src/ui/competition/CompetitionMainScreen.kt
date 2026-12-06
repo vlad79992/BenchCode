@@ -14,6 +14,7 @@ import org.codebench.composewebapp.navigation.AppRoute
 import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionMainScreenViewModel
 import org.codebench.composewebapp.ui.competition.viewmodels.CompetitionState
+import org.codebench.composewebapp.ui.navigation.TrackScreenView
 import org.codebench.composewebapp.ui.preview.*
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -42,6 +43,7 @@ fun CompetitionMainScreen(competitionId: String) {
         return
     }
     if (createTask && competition != null && isOwner) {
+        TrackScreenView("/competitions/task/create")
         TaskEditorScreen(
             competition =
                 CompetitionDraft(
@@ -78,6 +80,7 @@ fun CompetitionMainScreen(competitionId: String) {
         }
         return
     }
+    TrackScreenView("/competition", competitionId)
     CompositionLocalProvider(
         LocalMockupCanGoBack provides true,
         LocalMockupAction provides

@@ -78,24 +78,26 @@ internal class TaskViewModel(
         }
     }
 
-    fun submit() {
+    fun submit(onAccepted: () -> Unit) {
         val current = state.value
         val language = current.language ?: return
         if (current.code.isBlank() || current.busy) return
         runRequest {
             val submitted = repository.submit(competitionId, taskId, language, current.code)
             mutableState.update { it.copy(result = submitted) }
+            onAccepted()
             refreshUntilFinished(submitted)
         }
     }
 
-    fun testPublic() {
+    fun testPublic(onAccepted: () -> Unit) {
         val current = state.value
         val language = current.language ?: return
         if (current.code.isBlank() || current.busy) return
         runRequest {
             repository.testPublic(competitionId, taskId, language, current.code)
             mutableState.update { it.copy(publicTestRequested = true) }
+            onAccepted()
         }
     }
 

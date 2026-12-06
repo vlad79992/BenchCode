@@ -9,12 +9,14 @@ import org.codebench.composewebapp.data.auth.AuthRepository
 import org.codebench.composewebapp.data.settings.UserPreferencesRepository
 import org.codebench.composewebapp.navigation.AppRoute
 import org.codebench.composewebapp.navigation.LocalNavBackStack
+import org.codebench.composewebapp.ui.navigation.TrackScreenView
 import org.codebench.composewebapp.ui.preview.MiniProfileMockup
 import org.codebench.composewebapp.ui.preview.ProfileScreen
 import org.koin.compose.koinInject
 
 @Composable
 fun Settings() {
+    TrackScreenView("/profile")
     val auth = koinInject<AuthRepository>()
     val preferences = koinInject<UserPreferencesRepository>()
     val backstack = LocalNavBackStack.current

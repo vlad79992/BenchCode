@@ -10,6 +10,7 @@ import org.codebench.composewebapp.data.competition.CompetitionRank
 import org.codebench.composewebapp.data.competition.CompetitionRepository
 import org.codebench.composewebapp.data.competition.Submission
 import org.codebench.composewebapp.ui.competition.components.RankingTable
+import org.codebench.composewebapp.ui.navigation.TrackScreenView
 import org.codebench.composewebapp.ui.preview.*
 import org.koin.compose.koinInject
 
@@ -63,6 +64,7 @@ internal fun AllSubmissionsScreen(onOpenSettings: (() -> Unit)? = null, onBack: 
         )
         return
     }
+    TrackScreenView("/my-solutions")
     CompositionLocalProvider(
         LocalMockupCanGoBack provides true,
         LocalMockupAction provides { action -> if (action == "back" || action == "home") onBack() },
@@ -117,6 +119,7 @@ internal fun CompetitionLeaderboardScreen(
             error = failure.message ?: "Не удалось загрузить рейтинг."
         }
     }
+    TrackScreenView("/competition/leaderboard", id)
     LeaderboardContent(title, fromManagement, onBack) {
         when {
             error != null -> CompetitionError(error.orEmpty()) { reload++ }

@@ -32,6 +32,8 @@ import org.codebench.composewebapp.resources.auth_benchcube
 import org.codebench.composewebapp.resources.jetbrains_mono_regular
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskState
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskViewModel
+import org.codebench.composewebapp.ui.navigation.LocalGoalReached
+import org.codebench.composewebapp.ui.navigation.TrackScreenView
 import org.codebench.composewebapp.ui.preview.MockupTheme
 import org.codebench.composewebapp.ui.preview.demoSubmissionExamples
 import org.jetbrains.compose.resources.Font
@@ -68,6 +70,8 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
         )
         return
     }
+    TrackScreenView("/task", route)
+    val reachGoal = LocalGoalReached.current
     if (state.publicTestRequested) {
         AlertDialog(
             onDismissRequest = viewModel::dismissPublicTestMessage,
@@ -87,9 +91,9 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
         viewModel::edit,
         viewModel::undo,
         viewModel::select,
-        viewModel::submit,
+        { viewModel.submit { reachGoal("solution_submitted") } },
         viewModel::refresh,
-        onTest = viewModel::testPublic,
+        onTest = { viewModel.testPublic { reachGoal("public_tests_started") } },
         onLogo = {
             val home = backstack.indexOfLast { it == AppRoute.CompetitionSelection }
             if (home >= 0) {
