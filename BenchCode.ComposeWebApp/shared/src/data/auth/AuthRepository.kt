@@ -126,7 +126,7 @@ internal class AuthRepository(
         this.session = session
     }
 
-    private suspend fun clearSession() {
+    suspend fun clearSession() {
         session = null
         preferences.clearTokens()
     }

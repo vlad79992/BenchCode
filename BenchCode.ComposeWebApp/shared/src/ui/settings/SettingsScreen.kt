@@ -6,7 +6,7 @@ import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.codebench.composewebapp.data.auth.AuthRepository
-import org.codebench.composewebapp.data.settings.UserPreferencesRepository
+
 import org.codebench.composewebapp.navigation.AppRoute
 import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.ui.navigation.TrackScreenView
@@ -18,7 +18,7 @@ import org.koin.compose.koinInject
 fun Settings() {
     TrackScreenView("/profile")
     val auth = koinInject<AuthRepository>()
-    val preferences = koinInject<UserPreferencesRepository>()
+
     val backstack = LocalNavBackStack.current
     val scope = rememberCoroutineScope()
     var signingOut by remember { mutableStateOf(false) }
@@ -32,7 +32,6 @@ fun Settings() {
             error = null
             scope.launch {
                 try {
-                    preferences.clearTokens()
                     auth.clearSession()
                     backstack.add(AppRoute.Login)
                     while (backstack.size > 1) backstack.removeAt(0)
