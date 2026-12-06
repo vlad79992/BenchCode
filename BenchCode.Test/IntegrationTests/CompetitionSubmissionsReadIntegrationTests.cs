@@ -24,7 +24,7 @@ namespace BenchCode.Test.IntegrationTests;
 public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
 {
     [Fact]
-    public async Task Leaderboard_UsesCurrentSuccessfulRunsAndHidesHiddenParticipants()
+    public async Task Leaderboard_ReturnsAllFinishedSubmissionsAndHidesHiddenParticipants()
     {
         var competitionId = Competition.GenerateId();
         var version = new CompetitionVersion
@@ -49,11 +49,14 @@ public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
         var firstTest = new CompetitionTest { TaskId = firstTask.Id, OrderNo = 1 };
         var secondTest = new CompetitionTest { TaskId = secondTask.Id, OrderNo = 1 };
         var aliceFirst = CreateAcceptedSubmission(competitionId, firstTask.Id, "alice");
+        var aliceFirstRetry = CreateAcceptedSubmission(competitionId, firstTask.Id, "alice");
         var aliceSecond = CreateAcceptedSubmission(competitionId, secondTask.Id, "alice");
         var bobFirst = CreateAcceptedSubmission(competitionId, firstTask.Id, "bob");
+        var bobWrong = CreateAcceptedSubmission(competitionId, firstTask.Id, "bob");
+        bobWrong.Verdict = SharedVerdict.WA;
         var hiddenSubmission = CreateAcceptedSubmission(competitionId, firstTask.Id, "hidden");
         var lateSubmission = CreateAcceptedSubmission(competitionId, secondTask.Id, "bob");
-        lateSubmission.IsLate = true;
+        lateSubmission.SubmittedAt = DateTimeOffset.UtcNow.AddHours(2);
 
         await using (var scope = fixture.CompetitionFactory.Services.CreateAsyncScope())
         {
@@ -68,11 +71,20 @@ public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
             db.CompetitionVersions.Add(version);
             db.Tasks.AddRange(firstTask, secondTask);
             db.Tests.AddRange(firstTest, secondTest);
-            db.Submissions.AddRange(aliceFirst, aliceSecond, bobFirst, hiddenSubmission, lateSubmission);
+            db.Submissions.AddRange(
+                aliceFirst,
+                aliceFirstRetry,
+                aliceSecond,
+                bobFirst,
+                bobWrong,
+                hiddenSubmission,
+                lateSubmission);
             db.Runs.AddRange(
                 CreateRun(aliceFirst, firstTest, 100, 500),
+                CreateRun(aliceFirstRetry, firstTest, 150, 450),
                 CreateRun(aliceSecond, secondTest, 200, 300),
                 CreateRun(bobFirst, firstTest, 200, 100),
+                CreateRun(bobWrong, firstTest, 300, 150, SharedVerdict.WA),
                 CreateRun(hiddenSubmission, firstTest, 1, 1),
                 CreateRun(lateSubmission, secondTest, 1, 1));
             db.Participations.AddRange(
@@ -103,14 +115,23 @@ public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
         Assert.DoesNotContain(rows, row => row.GetProperty("userId").GetString() == "hidden");
 
         var alice = Assert.Single(rows, row => row.GetProperty("userId").GetString() == "alice");
-        Assert.Equal(1, alice.GetProperty("place").GetInt32());
-        Assert.Equal(2, alice.GetProperty("solvedTasks").GetInt32());
-        Assert.Equal(4d, alice.GetProperty("score").GetDouble(), precision: 6);
+        Assert.False(alice.TryGetProperty("place", out _));
+        var aliceSubmissions = alice.GetProperty("submissions").EnumerateArray().ToArray();
+        Assert.Equal(3, aliceSubmissions.Length);
+        Assert.Equal(2, aliceSubmissions.Count(item =>
+            item.GetProperty("taskId").GetGuid() == firstTask.Id));
+        var firstAliceSolution = Assert.Single(aliceSubmissions, item =>
+            item.GetProperty("submissionId").GetGuid() == aliceFirst.Id);
+        Assert.Equal(100d, firstAliceSolution.GetProperty("timeMilliseconds").GetDouble());
+        Assert.Equal(500L, firstAliceSolution.GetProperty("memoryBytes").GetInt64());
+        Assert.False(firstAliceSolution.TryGetProperty("runs", out _));
 
         var bob = Assert.Single(rows, row => row.GetProperty("userId").GetString() == "bob");
-        Assert.Equal(1, bob.GetProperty("solvedTasks").GetInt32());
-        Assert.Equal(1.5d, bob.GetProperty("score").GetDouble(), precision: 6);
-        Assert.False(bob.GetProperty("tasks")[1].GetProperty("solved").GetBoolean());
+        var bobSubmissions = bob.GetProperty("submissions").EnumerateArray().ToArray();
+        Assert.Equal(2, bobSubmissions.Length);
+        Assert.Contains(bobSubmissions, item => item.GetProperty("verdict").GetInt32() == (int)SharedVerdict.WA);
+        Assert.DoesNotContain(bobSubmissions, item =>
+            item.GetProperty("taskId").GetGuid() == secondTask.Id);
     }
 
     [Fact]
@@ -398,12 +419,13 @@ public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
         Submission submission,
         CompetitionTest test,
         int timeMilliseconds,
-        long memoryBytes) =>
+        long memoryBytes,
+        SharedVerdict verdict = SharedVerdict.OK) =>
         new()
         {
             SubmissionId = submission.Id,
             TestId = test.Id,
-            Verdict = SharedVerdict.OK,
+            Verdict = verdict,
             Time = TimeSpan.FromMilliseconds(timeMilliseconds),
             MemoryBytes = memoryBytes
         };

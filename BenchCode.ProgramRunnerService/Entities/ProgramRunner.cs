@@ -61,7 +61,7 @@ public sealed class ProgramRunner(IDockerClient docker)
                 new TarFile($"workspace/{profile.SourcePath}", Encoding.UTF8.GetBytes(code), File0644),
             ], ct);
 
-            var (status, timedOut) = await StartAndWaitAsync(id, profile.BuildTimeout, ct);
+            var (status, timedOut, _) = await StartAndWaitAsync(id, profile.BuildTimeout, ct);
 
             if (timedOut) return BuildOutcome.Fail("Compilation timeout");
             if (status != 0)
@@ -112,7 +112,8 @@ public sealed class ProgramRunner(IDockerClient docker)
                 new TarFile("workspace/input.txt", Encoding.UTF8.GetBytes(test.Input), File0644),
             ], ct);
 
-            var (status, timedOut, memoryBytes) = await StartAndMeasureAsync(id, profile.RunTimeout, ct);
+            var (status, timedOut, memoryBytes) = await StartAndWaitAsync(
+                id, profile.RunTimeout, ct, collectMemory: true);
             var (stdout, stderr, stdoutTruncated, _) = await ReadLogsAsync(id, OutputCap, StderrCap, ct);
             var state = (await docker.Containers.InspectContainerAsync(id, ct)).State!;
 
@@ -138,32 +139,48 @@ public sealed class ProgramRunner(IDockerClient docker)
             id, new CopyToContainerParameters { Path = "/" }, archive, ct);
     }
 
-    private async Task<(long Status, bool TimedOut)> StartAndWaitAsync(string id, TimeSpan timeout, CancellationToken ct)
-    {
-        if (timeout <= TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be positive.");
-
-        await docker.Containers.StartContainerAsync(id, new ContainerStartParameters(), ct);
-        return await WaitForExitAsync(id, timeout, ct);
-    }
-
-    private async Task<(long Status, bool TimedOut, long MemoryBytes)> StartAndMeasureAsync(
+    private async Task<(long Status, bool TimedOut, long MemoryBytes)> StartAndWaitAsync(
         string id,
         TimeSpan timeout,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool collectMemory = false)
     {
         if (timeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be positive.");
 
         await docker.Containers.StartContainerAsync(id, new ContainerStartParameters(), ct);
-        var (status, timedOut) = await WaitForExitAsync(id, timeout, ct);
-        var stats = new PeakMemoryProgress();
-        await docker.Containers.GetContainerStatsAsync(
-            id,
-            new ContainerStatsParameters { Stream = false },
-            stats,
-            ct);
-        return (status, timedOut, stats.MemoryBytes);
+
+        using var statsCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var stats = collectMemory ? new PeakMemoryProgress() : null;
+        var statsTask = stats is null
+            ? null
+            : docker.Containers.GetContainerStatsAsync(
+                id,
+                new ContainerStatsParameters { Stream = true },
+                stats,
+                statsCts.Token);
+
+        (long status, bool timedOut) result;
+        try
+        {
+            result = await WaitForExitAsync(id, timeout, ct);
+        }
+        finally
+        {
+            if (statsTask is not null)
+            {
+                statsCts.Cancel();
+                try
+                {
+                    await statsTask;
+                }
+                catch (OperationCanceledException) when (statsCts.IsCancellationRequested)
+                {
+                }
+            }
+        }
+
+        return (result.status, result.timedOut, stats?.MemoryBytes ?? 0L);
     }
 
     private async Task<(long Status, bool TimedOut)> WaitForExitAsync(
@@ -205,10 +222,15 @@ public sealed class ProgramRunner(IDockerClient docker)
 
         public void Report(ContainerStatsResponse value)
         {
-            var measured = value.MemoryStats?.MaxUsage ??
-                           value.MemoryStats?.Usage ??
-                           throw new InvalidOperationException("Docker did not report memory statistics.");
-            var bytes = Convert.ToInt64(measured);
+            var memory = value.MemoryStats;
+            if (memory?.Usage is null)
+                return;
+
+            var cacheBytes = memory.Stats is not null &&
+                             memory.Stats.TryGetValue("inactive_file", out var cache)
+                ? Convert.ToInt64(cache)
+                : 0L;
+            var bytes = Math.Max(0L, Convert.ToInt64(memory.Usage) - cacheBytes);
             long current;
             do
             {

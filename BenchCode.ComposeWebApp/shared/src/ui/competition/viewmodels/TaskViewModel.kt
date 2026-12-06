@@ -32,6 +32,7 @@ internal data class TaskState(
 internal class TaskViewModel(
     private val competitionId: String,
     private val taskId: String,
+    private val isOwner: Boolean,
     private val repository: CompetitionRepository,
 ) : ViewModel() {
     private val drafts = mutableMapOf<Int, String>()
@@ -105,7 +106,11 @@ internal class TaskViewModel(
 
     fun loadSubmissions(reset: Boolean = false) = runRequest {
         val page = if (reset) 1 else state.value.submissionPage + 1
-        val submissions = repository.myTaskSubmissions(taskId, page)
+        val submissions = repository.myTaskSubmissions(
+            taskId,
+            page,
+            includeSubmitterNames = isOwner,
+        )
         mutableState.update {
             it.copy(
                 submissions =

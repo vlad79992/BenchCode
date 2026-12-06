@@ -17,3 +17,15 @@ internal data class AuthSession(
     @SerialName("access_token") val accessToken: String,
     @SerialName("refresh_token") val refreshToken: String? = null,
 )
+
+@Serializable
+internal data class UserProfile(
+    val id: String,
+    val firstName: String? = null,
+    val lastName: String? = null,
+) {
+    fun displayName(): String =
+        listOfNotNull(firstName?.trim(), lastName?.trim())
+            .filter(String::isNotBlank)
+            .joinToString(" ")
+}

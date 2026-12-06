@@ -141,11 +141,10 @@ public sealed class CompetitionSubmissionsCreateIntegrationTests(Fixture fixture
             .SingleAsync(item => item.SubmissionId == submissionId);
         Assert.Equal(test.Id, run.TestId);
         Assert.Equal(1024, run.MemoryBytes);
-        Assert.False(completedSubmission.IsLate);
     }
 
     [Fact]
-    public async Task FullSubmission_AfterDeadlineIsQueuedAndMarkedLate()
+    public async Task FullSubmission_AfterDeadlineIsRejectedWithoutPersistence()
     {
         var competitionId = Competition.GenerateId();
         var version = new CompetitionVersion
@@ -188,14 +187,13 @@ public sealed class CompetitionSubmissionsCreateIntegrationTests(Fixture fixture
                 code = "int main() { return 0; }"
             });
 
-        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var submissionId = body.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
         await using var verifyScope = fixture.CompetitionFactory.Services.CreateAsyncScope();
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<CompetitionDbContext>();
-        var submission = await verifyDb.Submissions.AsNoTracking()
-            .SingleAsync(item => item.Id == submissionId);
-        Assert.True(submission.IsLate);
+        Assert.False(await verifyDb.Submissions.AnyAsync(item => item.TaskId == task.Id));
+        Assert.False(await verifyDb.SubmissionOutboxMessages
+            .AnyAsync(item => item.Submission != null && item.Submission.TaskId == task.Id));
     }
 
     [Fact]

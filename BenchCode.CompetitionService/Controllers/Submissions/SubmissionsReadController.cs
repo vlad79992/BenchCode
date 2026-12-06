@@ -67,7 +67,6 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
                 submission.UserId,
                 submission.Language,
                 submission.SubmittedAt,
-                submission.IsLate,
                 submission.CompetitionVersion,
                 submission.Status,
                 submission.Verdict))
@@ -99,7 +98,6 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
                 item.Language,
                 item.Code,
                 item.SubmittedAt,
-                item.IsLate,
                 item.CompetitionVersion,
                 item.Status,
                 item.BuildError,
@@ -258,7 +256,6 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
         string UserId,
         Language Language,
         DateTimeOffset SubmittedAt,
-        bool IsLate,
         int CompetitionVersion,
         SubmissionStatus Status,
         Verdict? Verdict);
@@ -271,7 +268,6 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
         Language Language,
         string Code,
         DateTimeOffset SubmittedAt,
-        bool IsLate,
         int CompetitionVersion,
         SubmissionStatus Status,
         string? BuildError,

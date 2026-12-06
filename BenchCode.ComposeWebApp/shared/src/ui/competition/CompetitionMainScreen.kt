@@ -144,7 +144,7 @@ fun CompetitionMainScreen(competitionId: String, isOwner: Boolean) {
         onEdit = if (isOwner) ({ editTask = it }) else null,
         onDelete = if (isOwner) ({ deleteTask = it }) else null,
     ) { taskId ->
-        backstack.add(AppRoute.TaskDetails(competitionId, taskId))
+        backstack.add(AppRoute.TaskDetails(competitionId, taskId, isOwner))
     }
     deleteTask?.let { task ->
         AlertDialog(

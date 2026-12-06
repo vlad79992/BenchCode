@@ -2,6 +2,7 @@ package org.codebench.composewebapp.data.auth
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 import org.codebench.composewebapp.core.config.getBaseUrl
 import org.codebench.composewebapp.data.settings.UserPreferencesRepository
@@ -62,6 +64,30 @@ internal class AuthRepository(
             throw AuthFailure(message)
         }
         saveSession(json.decodeFromString(response.bodyAsText()))
+    }
+
+    suspend fun profilesByIds(userIds: List<String>): List<UserProfile> {
+        if (userIds.isEmpty()) return emptyList()
+        val currentToken = session?.accessToken ?: error("Войдите в BenchCode заново")
+
+        suspend fun send(accessToken: String) =
+            client.post("${getBaseUrl()}/auth/users/profiles/by-ids") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(UserProfilesByIdsRequest(userIds)))
+            }
+
+        var response = send(currentToken)
+        if (response.status.value == 401) {
+            val refreshedToken = refreshAccessToken(currentToken)
+                ?: throw AuthFailure("Сессия закончилась. Войдите заново")
+            response = send(refreshedToken)
+        }
+
+        if (!response.status.isSuccess())
+            throw AuthFailure("Не удалось загрузить имена участников.")
+
+        return json.decodeFromString(response.bodyAsText())
     }
 
     suspend fun refreshAccessToken(expiredAccessToken: String): String? = refreshMutex.withLock {
@@ -133,6 +159,9 @@ internal class AuthRepository(
         }
     }
 }
+
+@Serializable
+private data class UserProfilesByIdsRequest(val userIds: List<String>)
 
 internal fun registrationError(body: String): String {
     val errors = runCatching {

@@ -57,8 +57,9 @@ internal data class Submission(
     val timeMs: Int? = null,
     val memoryKb: Int? = null,
     val compilerOutput: String? = null,
-    val isLate: Boolean = false,
     val testResults: List<SubmissionTestResult> = emptyList(),
+    val userId: String? = null,
+    val displayName: String? = null,
     val language: Int? = null,
     val submittedAt: String? = null,
     val code: String? = null,
@@ -66,15 +67,36 @@ internal data class Submission(
     val taskId: String? = null,
 )
 
-@Serializable internal data class CompetitionLeaderboard(val rows: List<CompetitionRank>)
+@Serializable
+internal data class CompetitionLeaderboard(
+    val competitionId: String,
+    val version: Int,
+    val participants: List<LeaderboardParticipant>,
+    val tasks: List<LeaderboardTask>,
+)
 
 @Serializable
-internal data class CompetitionRank(
-    val place: Int,
+internal data class LeaderboardParticipant(
     val userId: String,
-    val solvedTasks: Int,
-    val timeMs: Int,
-    val memoryKb: Int,
+    val submissions: List<LeaderboardSubmission>,
+    val displayName: String? = null,
+)
+
+@Serializable
+internal data class LeaderboardTask(
+    val taskId: String,
+    val orderNo: Int,
+    val name: String,
+)
+
+@Serializable
+internal data class LeaderboardSubmission(
+    val submissionId: String,
+    val taskId: String,
+    val submittedAt: String,
+    val verdict: Int? = null,
+    val timeMilliseconds: Double? = null,
+    val memoryBytes: Long? = null,
 )
 
 @Serializable internal data class SubmissionTestResult(val verdict: Int)
@@ -84,8 +106,6 @@ internal data class CreateCompetitionRequest(
     val name: String,
     val description: String? = null,
     val deadline: String? = null,
-    val weightTime: Double = 0.5,
-    val weightMemory: Double = 0.5,
     val defaultTimeLimitMs: Int = 1000,
     val defaultMemoryLimitMb: Int = 256,
 )
@@ -208,6 +228,7 @@ private data class CreateSubmissionApiRequest(
 private data class SubmissionListApiResponse(
     val id: String,
     val taskId: String,
+    val userId: String? = null,
     val language: Int,
     val submittedAt: String,
     val status: Int,
@@ -228,6 +249,7 @@ private data class SubmissionDetailsApiResponse(
     val id: String,
     val competitionId: String,
     val taskId: String,
+    val userId: String? = null,
     val language: Int,
     val code: String,
     val submittedAt: String,
@@ -474,19 +496,38 @@ internal class CompetitionRepository(
         return response.toSubmission(runs.runs.map { SubmissionTestResult(it.verdict) })
     }
 
-    suspend fun leaderboard(id: String): CompetitionLeaderboard =
-        request("/competitions/${id.encodeURLPathPart()}/leaderboard")
+    suspend fun leaderboard(id: String): CompetitionLeaderboard {
+        val leaderboard = request<CompetitionLeaderboard>(
+            "/competitions/${id.encodeURLPathPart()}/leaderboard"
+        )
+        val namesByUserId = loadDisplayNames(leaderboard.participants.map(LeaderboardParticipant::userId))
+
+        return leaderboard.copy(
+            participants = leaderboard.participants.map { participant ->
+                participant.copy(displayName = namesByUserId[participant.userId] ?: participant.userId)
+            }
+        )
+    }
 
     suspend fun mySubmissions(page: Int): List<Submission> = request("/me/submissions?page=$page")
 
     suspend fun myTaskSubmissions(
         taskId: String,
         page: Int,
+        includeSubmitterNames: Boolean = false,
     ): List<Submission> {
         if (page > 1) return emptyList()
-        return request<List<SubmissionListApiResponse>>(
+        val submissions = request<List<SubmissionListApiResponse>>(
             "/tasks/${taskId.encodeURLPathPart()}/submissions"
         ).map(SubmissionListApiResponse::toSubmission)
+        if (!includeSubmitterNames) return submissions
+
+        val namesByUserId = loadDisplayNames(submissions.mapNotNull(Submission::userId))
+        return submissions.map { submission ->
+            submission.copy(
+                displayName = submission.userId?.let(namesByUserId::get) ?: submission.userId
+            )
+        }
     }
 
     suspend fun testPublic(taskId: String, language: Int, code: String) {
@@ -501,6 +542,18 @@ internal class CompetitionRepository(
                 )
             ),
         )
+    }
+
+    private suspend fun loadDisplayNames(userIds: Iterable<String>): Map<String, String> {
+        val namesByUserId = mutableMapOf<String, String>()
+        for (batch in userIds.distinct().chunked(100)) {
+            auth.profilesByIds(batch).forEach { profile ->
+                profile.displayName()
+                    .takeIf(String::isNotBlank)
+                    ?.let { namesByUserId[profile.id] = it }
+            }
+        }
+        return namesByUserId
     }
 
     private fun path(id: String) = "/competitions/${id.encodeURLPathPart()}/tasks"
@@ -576,6 +629,7 @@ private fun SubmissionListApiResponse.toSubmission() =
         id = id,
         status = status,
         verdict = verdict,
+        userId = userId,
         language = language,
         submittedAt = submittedAt,
         taskId = taskId,
@@ -588,6 +642,7 @@ private fun SubmissionDetailsApiResponse.toSubmission(
         id = id,
         status = status,
         verdict = verdict,
+        userId = userId,
         compilerOutput = buildError,
         testResults = testResults,
         language = language,

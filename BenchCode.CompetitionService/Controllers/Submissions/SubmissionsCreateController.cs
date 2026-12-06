@@ -64,6 +64,9 @@ public sealed class SubmissionsCreateController(
         {
             if (task.CompetitionStatus != CompetitionStatus.Published || task.IsArchived)
                 return Conflict("Full submissions are accepted only for active, non-archived tasks.");
+
+            if (task.EndTime is not null && now >= task.EndTime.Value)
+                return Conflict("The full-submission period has ended.");
         }
 
 
@@ -120,7 +123,6 @@ public sealed class SubmissionsCreateController(
             UserId = userId,
             Language = language,
             Code = request.Code,
-            IsLate = task.EndTime is not null && now >= task.EndTime.Value,
             CompetitionVersion = task.VersionNumber,
             Status = SubmissionStatus.Testing
         };
@@ -139,7 +141,6 @@ public sealed class SubmissionsCreateController(
                 submission.TaskId,
                 submission.CompetitionVersion,
                 submission.Status,
-                submission.IsLate,
                 submission.SubmittedAt));
     }
 
@@ -209,6 +210,5 @@ public sealed class SubmissionsCreateController(
         Guid TaskId,
         int CompetitionVersion,
         SubmissionStatus Status,
-        bool IsLate,
         DateTimeOffset SubmittedAt);
 }

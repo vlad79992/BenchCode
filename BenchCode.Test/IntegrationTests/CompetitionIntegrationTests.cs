@@ -282,8 +282,6 @@ public sealed class CompetitionIntegrationTests(Fixture fixture)
         name = "Основы программирования",
         description = "Практическое соревнование.",
         deadline = (DateTimeOffset?)null,
-        weightTime = 0.5,
-        weightMemory = 0.5,
         allowViewOthersCode = false,
         defaultTimeLimitMs = 1000,
         defaultMemoryLimitMb = 256

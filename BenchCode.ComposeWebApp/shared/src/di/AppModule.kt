@@ -35,7 +35,7 @@ val appModule = module {
     viewModel { CompetitionSelectionViewModel(get()) }
     viewModel { (competitionId: String) -> CompetitionMainScreenViewModel(competitionId, get()) }
     viewModel { (route: AppRoute.TaskDetails) ->
-        TaskViewModel(route.competitionId, route.taskId, get())
+        TaskViewModel(route.competitionId, route.taskId, route.isOwner, get())
     }
 
     navigation<AppRoute.Login> {

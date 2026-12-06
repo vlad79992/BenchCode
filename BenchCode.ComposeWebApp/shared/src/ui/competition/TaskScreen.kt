@@ -611,8 +611,7 @@ private fun VerificationResult(result: Submission, onBack: () -> Unit) {
             if (metrics.isNotEmpty()) Text(metrics.joinToString("   ·   "))
             if (accepted) {
                 Text(
-                    if (result.isLate) "Все тесты пройдены. Решение отправлено после дедлайна."
-                    else "Все тесты пройдены. Решение учтено в рейтинге.",
+                    "Все тесты пройдены. Решение учтено в рейтинге.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
