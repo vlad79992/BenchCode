@@ -41,7 +41,7 @@ fun CompetitionSelection() {
     val list by viewModel.competitions.collectAsStateWithLifecycle()
     LaunchedEffect(join.competitionId) {
         join.competitionId?.let { id ->
-            backstack.add(AppRoute.CompetitionMainScreen(id))
+            backstack.add(AppRoute.CompetitionMainScreen(id, join.isOwner))
             viewModel.consumeNavigation()
         }
     }
@@ -52,7 +52,7 @@ fun CompetitionSelection() {
         list,
         viewModel::join,
         { backstack.add(AppRoute.Settings) },
-        { id -> backstack.add(AppRoute.CompetitionMainScreen(id)) },
+        { id, isOwner -> backstack.add(AppRoute.CompetitionMainScreen(id, isOwner)) },
         viewModel::selectScope,
         viewModel::loadCompetitions,
     ) { request ->
@@ -68,7 +68,7 @@ internal fun CompetitionSelectionContent(
     list: CompetitionsState,
     onJoin: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpen: (String) -> Unit,
+    onOpen: (String, Boolean) -> Unit,
     onSelectScope: (String) -> Unit,
     onRetry: () -> Unit,
     onCreate: (CreateCompetitionRequest) -> Unit,
@@ -201,7 +201,7 @@ internal fun CompetitionSelectionContent(
                 else ->
                     CompetitionGrid(visible) { item, modifier ->
                         CompetitionCard(item, modifier, coverIndex = list.items.indexOf(item) % 3) {
-                            onOpen(item.id)
+                            onOpen(item.id, list.scope == "owned")
                         }
                     }
             }
@@ -247,7 +247,7 @@ private fun CompetitionSelectionPreview() {
             ),
             {},
             {},
-            {},
+            { _, _ -> },
             {},
             {},
             {},

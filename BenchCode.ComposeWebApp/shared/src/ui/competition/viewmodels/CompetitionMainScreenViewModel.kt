@@ -21,12 +21,21 @@ internal data class CompetitionState(
     val actionError: String? = null,
 )
 
+internal data class TaskEditorState(
+    val taskId: String? = null,
+    val loading: Boolean = false,
+    val draft: CreateTaskRequest? = null,
+    val error: String? = null,
+)
+
 internal class CompetitionMainScreenViewModel(
     private val competitionId: String,
     private val repository: CompetitionRepository,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(CompetitionState())
     val state = mutableState.asStateFlow()
+    private val mutableTaskEditor = MutableStateFlow(TaskEditorState())
+    val taskEditor = mutableTaskEditor.asStateFlow()
 
     init {
         load()
@@ -39,7 +48,32 @@ internal class CompetitionMainScreenViewModel(
 
     fun publish() = change { repository.publish(competitionId) }
 
-    fun deleteTask(taskId: Int) = change { repository.deleteTask(competitionId, taskId) }
+    fun deleteTask(taskId: String) = change { repository.deleteTask(taskId) }
+
+    fun loadTaskForEdit(taskId: String) {
+        mutableTaskEditor.value = TaskEditorState(taskId = taskId, loading = true)
+        viewModelScope.launch {
+            try {
+                val draft = repository.taskForEdit(taskId)
+                mutableTaskEditor.value = TaskEditorState(taskId = taskId, draft = draft)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                mutableTaskEditor.value =
+                    TaskEditorState(taskId = taskId, error = failure.message ?: "Не удалось загрузить задачу")
+            }
+        }
+    }
+
+    fun updateTask(taskId: String, draft: CreateTaskRequest, onSaved: () -> Unit) = change {
+        repository.updateTask(competitionId, taskId, draft)
+        mutableTaskEditor.value = TaskEditorState()
+        onSaved()
+    }
+
+    fun clearTaskEditor() {
+        mutableTaskEditor.value = TaskEditorState()
+    }
 
     fun clearActionError() {
         mutableState.update { it.copy(actionError = null) }

@@ -21,15 +21,26 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun CompetitionMainScreen(competitionId: String) {
+fun CompetitionMainScreen(competitionId: String, isOwner: Boolean) {
     val viewModel = koinViewModel<CompetitionMainScreenViewModel> { parametersOf(competitionId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
     var showLeaderboard by remember { mutableStateOf(false) }
     var createTask by remember { mutableStateOf(false) }
+    var editTask by remember { mutableStateOf<TaskSummary?>(null) }
     var deleteTask by remember { mutableStateOf<TaskSummary?>(null) }
+    val taskEditor by viewModel.taskEditor.collectAsStateWithLifecycle()
     val competition = state.competition
-    val isOwner = competition?.permission == 0
+    LaunchedEffect(editTask?.id) {
+        editTask?.let { viewModel.loadTaskForEdit(it.id) }
+    }
+    val closeTaskEditor = {
+        editTask = null
+        viewModel.clearTaskEditor()
+        viewModel.clearActionError()
+        viewModel.load()
+    }
+
     if (showLeaderboard && competition != null) {
         CompetitionLeaderboardScreen(competitionId, competition.name) { showLeaderboard = false }
         return
@@ -71,6 +82,52 @@ fun CompetitionMainScreen(competitionId: String) {
         }
         return
     }
+    editTask?.let { selectedTask ->
+        when {
+            taskEditor.taskId != selectedTask.id || taskEditor.loading ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            taskEditor.error != null ->
+                Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(taskEditor.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    Button(onClick = { viewModel.loadTaskForEdit(selectedTask.id) }) {
+                        Text("Повторить")
+                    }
+                    TextButton(onClick = closeTaskEditor) { Text("К задачам") }
+                }
+            taskEditor.draft != null && competition != null -> {
+                val original = taskEditor.draft!!
+                TaskEditorScreen(
+                    competition =
+                        CompetitionDraft(
+                            competition.name,
+                            competition.description.orEmpty(),
+                            competition.deadline.orEmpty(),
+                            competition.defaultTimeLimitMs,
+                            competition.defaultMemoryLimitMb,
+                        ),
+                    initial = original.toTaskDraft(),
+                    onBack = closeTaskEditor,
+                    saving = state.saving,
+                    serverError = state.actionError,
+                ) { updated ->
+                    viewModel.updateTask(
+                        taskEditor.taskId ?: selectedTask.id,
+                        updated.toCreateTaskRequest(original.orderNo),
+                    ) { editTask = null }
+                }
+            }
+            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        return
+    }
     CompetitionContent(
         state,
         { backstack.removeAt(backstack.lastIndex) },
@@ -82,8 +139,9 @@ fun CompetitionMainScreen(competitionId: String) {
                     createTask = true
                 })
             else null,
-        onPublish = if (isOwner && competition.status == 0) viewModel::publish else null,
+        onPublish = if (isOwner && competition?.status == 0) viewModel::publish else null,
         onLeaderboard = { showLeaderboard = true },
+        onEdit = if (isOwner) ({ editTask = it }) else null,
         onDelete = if (isOwner) ({ deleteTask = it }) else null,
     ) { taskId ->
         backstack.add(AppRoute.TaskDetails(competitionId, taskId))
@@ -115,9 +173,10 @@ private fun CompetitionContent(
     onRetry: () -> Unit,
     onAdd: (() -> Unit)? = null,
     onPublish: (() -> Unit)? = null,
+    onEdit: ((TaskSummary) -> Unit)? = null,
     onDelete: ((TaskSummary) -> Unit)? = null,
     onLeaderboard: (() -> Unit)? = null,
-    onOpen: (Int) -> Unit,
+    onOpen: (String) -> Unit,
 ) {
     CompetitionPage("Соревнования", "К вводу кода", onBack) {
         when {
@@ -168,6 +227,11 @@ private fun CompetitionContent(
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
+                                Text(
+                                    "Код соревнования: ${competition.id}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                                 competition.deadline?.let {
                                     Text(
                                         "До ${it.replace('T', ' ').take(16)} UTC",
@@ -260,6 +324,14 @@ private fun CompetitionContent(
                                 Button(onClick = { onOpen(task.id) }) {
                                     Text("Открыть")
                                 }
+                                if (onEdit != null) {
+                                    TextButton(
+                                        onClick = { onEdit(task) },
+                                        enabled = !state.saving,
+                                    ) {
+                                        Text("Изменить")
+                                    }
+                                }
                                 if (onDelete != null) {
                                     DeleteContestItemButton("Удалить задачу ${task.name}") {
                                         if (!state.saving) onDelete(task)
@@ -274,6 +346,32 @@ private fun CompetitionContent(
     }
 }
 
+private fun CreateTaskRequest.toTaskDraft() =
+    TaskDraft(
+        name = name,
+        statement = statementMarkdown,
+        timeMs = timeLimitMs,
+        memoryMb = memoryLimitMb,
+        languages = allowedLanguages,
+        publicTests = tests.filter(CreateTestRequest::isPublic).map { TestDraft(it.inputText, it.expectedOutputText) },
+        hiddenTests = tests.filterNot(CreateTestRequest::isPublic).map { TestDraft(it.inputText, it.expectedOutputText) },
+    )
+
+private fun TaskDraft.toCreateTaskRequest(orderNo: Int) =
+    CreateTaskRequest(
+        name = name,
+        orderNo = orderNo,
+        statementMarkdown = statement,
+        timeLimitMs = timeMs,
+        memoryLimitMb = memoryMb,
+        allowedLanguages = languages,
+        tests =
+            (publicTests.map { true to it } + hiddenTests.map { false to it })
+                .mapIndexed { index, (isPublic, test) ->
+                    CreateTestRequest(index + 1, isPublic, test.input, test.output)
+                },
+    )
+
 @PreviewScreenSizes
 @Composable
 private fun CompetitionMainPreview() {
@@ -281,7 +379,7 @@ private fun CompetitionMainPreview() {
         CompetitionContent(
             CompetitionState(
                 competition = CompetitionSummary("demo", "Тренировочное соревнование", status = 1),
-                tasks = listOf(TaskSummary(1, "Сумма двух чисел", "Не решена")),
+                tasks = listOf(TaskSummary("task-1", "Сумма двух чисел", "Доступна")),
                 loading = false,
             ),
             {},

@@ -300,7 +300,7 @@ private val demoAcceptedCode =
 internal val demoSubmissionExamples =
     listOf(
         Submission(
-            3,
+            "3",
             1,
             verdict = 0,
             timeMs = 18,
@@ -311,7 +311,7 @@ internal val demoSubmissionExamples =
             testResults = List(10) { SubmissionTestResult(0) },
         ),
         Submission(
-            2,
+            "2",
             1,
             verdict = 1,
             timeMs = 24,
@@ -322,7 +322,7 @@ internal val demoSubmissionExamples =
             testResults = List(10) { SubmissionTestResult(if (it < 7) 0 else 1) },
         ),
         Submission(
-            1,
+            "1",
             1,
             verdict = 2,
             language = 0,
