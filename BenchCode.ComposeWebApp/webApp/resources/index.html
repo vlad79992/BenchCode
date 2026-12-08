@@ -3,10 +3,53 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Yandex.Metrika counter -->
+    <script type="text/javascript">
+        (function () {
+            const localDemo = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+                && location.search === "?demo";
+            if (localDemo) return;
+
+            const counterId = 114913769;
+            (function(m,e,t,r,i,k,a){
+                m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+                m[i].l=1*new Date();
+                for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+                k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+            })(window, document, "script", "https://mc.yandex.ru/metrika/tag.js?id=" + counterId, "ym");
+
+            window.ym(counterId, "init", {
+                defer: true,
+                ssr: true,
+                webvisor: true,
+                clickmap: true,
+                ecommerce: "dataLayer",
+                accurateTrackBounce: true,
+                trackLinks: true
+            });
+
+            let previousPage = document.referrer;
+            window.benchCodeTrackPage = function (path) {
+                const page = location.origin + path;
+                window.ym(counterId, "hit", page, {referer: previousPage});
+                previousPage = page;
+            };
+
+            window.benchCodeReachGoal = function (goal) {
+                try {
+                    window.ym(counterId, "reachGoal", goal);
+                } catch {
+                    // The counter may be unavailable. The application action has already succeeded.
+                }
+            };
+        })();
+    </script>
+    <!-- /Yandex.Metrika counter -->
     <title>ComposeWebApp</title>
     <link type="text/css" rel="stylesheet" href="styles.css">
 </head>
 <body style="text-align: center; align-content: center">
+    <noscript><div><img src="https://mc.yandex.ru/watch/114913769" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
     <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 50 50" role="presentation">
         <circle cx="25" cy="25" r="20" stroke="#ccc" stroke-width="4" fill="none"/>
         <circle cx="25" cy="25" r="20" stroke="#333" stroke-width="4" fill="none" stroke-linecap="round"

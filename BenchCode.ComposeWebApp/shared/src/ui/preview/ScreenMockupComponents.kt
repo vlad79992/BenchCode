@@ -1,6 +1,5 @@
 package org.codebench.composewebapp.ui.preview
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,13 +23,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.codebench.composewebapp.core.files.codeFilePicker
 import org.codebench.composewebapp.resources.Res
-import org.codebench.composewebapp.resources.auth_benchcube
 import org.codebench.composewebapp.resources.manrope
-import org.codebench.composewebapp.resources.mockup_account_arrow
 import org.codebench.composewebapp.resources.mockup_attach
-import org.codebench.composewebapp.resources.mockup_back
-import org.codebench.composewebapp.resources.mockup_logout
-import org.codebench.composewebapp.resources.mockup_notebook
+import org.codebench.composewebapp.ui.competition.components.AppTopBar
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 
@@ -95,90 +90,14 @@ internal fun MockupTheme(content: @Composable () -> Unit) {
 internal fun ScreenMockup(
     solutions: Boolean = false,
     homeMode: Boolean? = null,
+    onOpenSettings: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     MockupTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val compact = maxWidth < 640.dp
-                    Column {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .height(if (compact) 60.dp else 76.dp)
-                                .padding(horizontal = if (compact) 12.dp else 24.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement =
-                                Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
-                        ) {
-                            val goHome = LocalMockupAction.current
-                            if (LocalMockupCanGoBack.current) {
-                                IconButton(onClick = { goHome("back") }) {
-                                    Icon(
-                                        painterResource(Res.drawable.mockup_back),
-                                        "Предыдущий экран",
-                                    )
-                                }
-                            }
-                            Row(
-                                Modifier.clickable(
-                                    role = Role.Button,
-                                    onClickLabel = "На главную",
-                                ) {
-                                    goHome("home")
-                                },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
-                            ) {
-                                Image(
-                                    painterResource(Res.drawable.auth_benchcube),
-                                    null,
-                                    Modifier.size(if (compact) 32.dp else 42.dp),
-                                )
-                                Text(
-                                    "BenchCode",
-                                    style =
-                                        if (compact) MaterialTheme.typography.titleMedium
-                                        else MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            if (!compact && homeMode != null) {
-                                MockupTabs("Участвую", "Организую", homeMode)
-                                Spacer(Modifier.weight(1f))
-                            }
-                            IconButton(onClick = { goHome("solutions") }) {
-                                Box {
-                                    Icon(
-                                        painterResource(Res.drawable.mockup_notebook),
-                                        "Мои решения",
-                                    )
-                                    if (LocalMockupHasResults.current && !solutions) {
-                                        Box(
-                                            Modifier.align(Alignment.TopEnd)
-                                                .size(8.dp)
-                                                .background(
-                                                    ScreenColors.negativeText,
-                                                    RoundedCornerShape(50),
-                                                )
-                                        )
-                                    }
-                                }
-                            }
-                            MockupProfileMenu()
-                        }
-                        if (compact && homeMode != null) {
-                            Box(
-                                Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                MockupTabs("Участвую", "Организую", homeMode)
-                            }
-                        }
-                    }
-                }
+                AppTopBar(solutions, homeMode, onOpenSettings, onBack)
                 HorizontalDivider(color = ScreenColors.border)
                 BoxWithConstraints(
                     Modifier.fillMaxWidth()
@@ -197,48 +116,6 @@ internal fun ScreenMockup(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun MockupProfileMenu() {
-    var expanded by remember { mutableStateOf(false) }
-    val navigate = LocalMockupAction.current
-    Box {
-        Row(
-            Modifier.clickable(role = Role.Button, onClickLabel = "Открыть профиль") {
-                expanded = !expanded
-            },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ProfileBadge()
-            Image(painterResource(Res.drawable.mockup_account_arrow), null, Modifier.size(20.dp))
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Column(Modifier.width(260.dp).padding(16.dp)) {
-                Text("Имя Фамилия", fontWeight = FontWeight.Bold)
-                MockupCaption("user@mail.ru")
-            }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("Мои решения") },
-                onClick = {
-                    expanded = false
-                    navigate("solutions")
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Выйти из аккаунта", color = ScreenColors.negativeText) },
-                leadingIcon = {
-                    Image(painterResource(Res.drawable.mockup_logout), null, Modifier.size(20.dp))
-                },
-                onClick = {
-                    expanded = false
-                    navigate("home")
-                },
-            )
         }
     }
 }
@@ -295,11 +172,13 @@ internal fun MockupPill(
     fill: Color,
     textColor: Color = ScreenColors.ink,
     action: String? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     val navigate = LocalMockupAction.current
+    val callback = onClick ?: action?.let { { navigate(it) } }
     val click =
-        if (action == null) Modifier
-        else Modifier.clickable(role = Role.Button) { navigate(action) }
+        if (callback == null) Modifier
+        else Modifier.clickable(role = Role.Button, onClick = callback)
     Box(
         Modifier.clip(CircleShape)
             .background(fill)

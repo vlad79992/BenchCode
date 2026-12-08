@@ -52,10 +52,12 @@ public sealed class RunnerController(ProgramRunner programRunner) : ControllerBa
             }
 
             var (totalTicks, totalRuns) = (outcome.Time.Ticks, 1);
+            var peakMemoryBytes = outcome.MemoryBytes;
             for (var i = 0; i < request.RunsPerTest - 1; i++)
             {
                 var tempOutcome = await programRunner.RunAsync(profile, artifact, new TestCase(test!.Input!, test.Expected!), cancellationToken);
                 (totalTicks, totalRuns) = (totalTicks + tempOutcome.Time.Ticks, totalRuns + 1);
+                peakMemoryBytes = Math.Max(peakMemoryBytes, tempOutcome.MemoryBytes);
 
                 if (tempOutcome.Verdict != Verdict.OK)
                 {
@@ -64,7 +66,11 @@ public sealed class RunnerController(ProgramRunner programRunner) : ControllerBa
                 }
             }
 
-            runs.Add(outcome with { Time = TimeSpan.FromTicks(totalTicks / totalRuns) });
+            runs.Add(outcome with
+            {
+                Time = TimeSpan.FromTicks(totalTicks / totalRuns),
+                MemoryBytes = peakMemoryBytes
+            });
         }
 
         return Ok(new SubmissionResult(true, null, runs));

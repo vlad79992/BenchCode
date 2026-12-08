@@ -14,6 +14,7 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import org.codebench.composewebapp.navigation.AppRoute
 import org.codebench.composewebapp.navigation.LocalNavBackStack
+import org.codebench.composewebapp.ui.preview.LocalMockupAction
 import org.codebench.composewebapp.ui.preview.MockupDemo
 import org.koin.compose.navigation3.koinEntryProvider
 import org.koin.core.annotation.KoinExperimentalAPI
@@ -34,7 +35,28 @@ fun NavigationRoot(requireLogin: Boolean) {
             if (requireLogin) AppRoute.Login else AppRoute.CompetitionSelection,
         )
 
-    CompositionLocalProvider(LocalNavBackStack provides backstack) {
+    CompositionLocalProvider(
+        LocalNavBackStack provides backstack,
+        LocalMockupAction provides
+            { action ->
+                when (action) {
+                    "profile" ->
+                        if (backstack.lastOrNull() != AppRoute.Settings)
+                            backstack.add(AppRoute.Settings)
+                    "solutions" ->
+                        if (backstack.lastOrNull() != AppRoute.MySolutions)
+                            backstack.add(AppRoute.MySolutions)
+                    "back" -> if (backstack.size > 1) backstack.removeAt(backstack.lastIndex)
+                    "home" -> {
+                        val home = backstack.indexOfLast { it == AppRoute.CompetitionSelection }
+                        if (home >= 0)
+                            while (backstack.lastIndex > home) backstack.removeAt(
+                                backstack.lastIndex
+                            )
+                    }
+                }
+            },
+    ) {
         NavDisplay(
             backStack = backstack,
             entryDecorators =

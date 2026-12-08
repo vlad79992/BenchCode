@@ -1,4 +1,6 @@
+
 using System.Threading.RateLimiting;
+using BenchCode.Gateway;
 using BenchCode.Shared;
 using OpenIddict.Abstractions;
 using Yarp.ReverseProxy.Configuration;
@@ -25,6 +27,8 @@ builder.Services.AddCors(options => options.AddPolicy("scalar", policy =>
             .AllowAnyMethod();
     }
 }));
+
+builder.Services.AddFrontendCompression();
 
 builder.Services.AddRateLimiter(opt =>
 {
@@ -124,10 +128,7 @@ builder.Services.AddReverseProxy()
     .LoadFromMemory(routes, clusters);
 
 var app = builder.Build();
-
-
-app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseFrontendCompression();
 app.UseCors("scalar");
 app.UseRateLimiter();
 app.Use(async (context, next) =>
@@ -172,6 +173,7 @@ app.MapFallbackToFile("index.html");
 app.MapDefaultEndpoints();
 
 app.Run();
+
 
 static RateLimitPartition<string> CreateIpLimiter(HttpContext httpContext, int permitLimit, TimeSpan window)
 {

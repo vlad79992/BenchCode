@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,10 @@ import org.codebench.composewebapp.resources.auth_benchcube
 import org.codebench.composewebapp.resources.jetbrains_mono_regular
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskState
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskViewModel
+import org.codebench.composewebapp.ui.navigation.LocalGoalReached
+import org.codebench.composewebapp.ui.navigation.TrackScreenView
+import org.codebench.composewebapp.ui.preview.MockupTheme
+import org.codebench.composewebapp.ui.preview.demoSubmissionExamples
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -65,6 +70,8 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
         )
         return
     }
+    TrackScreenView("/task", route)
+    val reachGoal = LocalGoalReached.current
     if (state.publicTestRequested) {
         AlertDialog(
             onDismissRequest = viewModel::dismissPublicTestMessage,
@@ -84,9 +91,15 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
         viewModel::edit,
         viewModel::undo,
         viewModel::select,
-        viewModel::submit,
+        { viewModel.submit { reachGoal("solution_submitted") } },
         viewModel::refresh,
-        onTest = viewModel::testPublic,
+        onTest = { viewModel.testPublic { reachGoal("public_tests_started") } },
+        onLogo = {
+            val home = backstack.indexOfLast { it == AppRoute.CompetitionSelection }
+            if (home >= 0) {
+                while (backstack.lastIndex > home) backstack.removeAt(backstack.lastIndex)
+            }
+        },
         onSubmissions = {
             viewModel.loadSubmissions(reset = true)
             showSubmissions = true
@@ -441,8 +454,9 @@ private fun TaskEditor(
                     }
                 }
                 if (!state.busy && result?.status != 0) {
+                    val actionPadding = if (overlap < 0.dp) 12.dp - overlap else 0.dp
                     FlowRow(
-                        Modifier.align(Alignment.End),
+                        Modifier.align(Alignment.End).padding(top = actionPadding),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (onTest != null) {
@@ -611,8 +625,7 @@ private fun VerificationResult(result: Submission, onBack: () -> Unit) {
             if (metrics.isNotEmpty()) Text(metrics.joinToString("   ·   "))
             if (accepted) {
                 Text(
-                    if (result.isLate) "Все тесты пройдены. Решение отправлено после дедлайна."
-                    else "Все тесты пройдены. Решение учтено в рейтинге.",
+                    "Все тесты пройдены. Решение учтено в рейтинге.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -655,6 +668,7 @@ internal fun resultLabel(result: Submission): String =
         else -> "Статус неизвестен"
     }
 
+@Preview(name = "Задача — компьютер", widthDp = 1440, heightDp = 900)
 @PreviewScreenSizes
 @Composable
 private fun TaskScreenPreview() {
@@ -664,19 +678,25 @@ private fun TaskScreenPreview() {
 @PreviewScreenSizes
 @Composable
 private fun TaskPendingPreview() {
-    TaskPreview(Submission(id = 1, status = 0))
+    TaskPreview(Submission(id = "1", status = 0))
 }
 
 @PreviewScreenSizes
 @Composable
 private fun TaskResultPreview() {
-    TaskPreview(Submission(id = 1, status = 1, verdict = 0, timeMs = 12, memoryKb = 128))
+    TaskPreview(Submission(id = "1", status = 1, verdict = 0, timeMs = 12, memoryKb = 128))
 }
 
 @Composable
 private fun TaskPreview(result: Submission? = null) {
-    MaterialTheme {
-        TaskContent(taskPreviewState(result), {}, {}, {}, {}, {}, {}, {})
+    MockupTheme {
+        TaskDemoScreen(
+            "Сумма диапазона",
+            {},
+            {},
+            submissions = demoSubmissionExamples,
+            initialResult = result,
+        )
     }
 }
 
@@ -689,11 +709,12 @@ internal fun TaskDemoScreen(
     submissions: List<Submission> = emptyList(),
     totalTests: Int? = null,
     onSubmitted: (Submission) -> Unit = {},
+    initialResult: Submission? = null,
 ) {
     var state by
         remember(title, details) {
             mutableStateOf(
-                if (details == null) taskPreviewState(title = title)
+                if (details == null) taskPreviewState(result = initialResult, title = title)
                 else
                     TaskState(
                         task = details,
@@ -716,7 +737,7 @@ internal fun TaskDemoScreen(
     }
     val pending = (state.publicResult ?: state.result)?.takeIf { it.status == 0 }
     LaunchedEffect(pending?.id) {
-        if (pending != null) {
+        if (pending != null && pending !== initialResult) {
             kotlinx.coroutines.delay(750)
             val isPublic = state.publicResult != null
             val count = if (isPublic) state.task?.publicTests.orEmpty().size else totalTests ?: 10
@@ -773,7 +794,7 @@ internal fun TaskDemoScreen(
         {
             val language = state.language
             if (language != null && state.code.isNotBlank() && !state.busy) {
-                val id = (submissions.maxOfOrNull { it.id } ?: 0) + 1
+                val id = (submissions.size + 1).toString()
                 state =
                     state.copy(
                         busy = true,
@@ -792,7 +813,7 @@ internal fun TaskDemoScreen(
         {},
         onTest = {
             if (!state.busy && state.code.isNotBlank()) {
-                state = state.copy(busy = true, publicResult = Submission(0, status = 0))
+                state = state.copy(busy = true, publicResult = Submission("public-check", status = 0))
             }
         },
         onLogo = onHome,

@@ -1,6 +1,8 @@
 package org.codebench.composewebapp.ui.competition.viewmodels
 
-import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -22,25 +24,33 @@ internal data class JoinState(
     val loading: Boolean = false,
     val error: String? = null,
     val competitionId: String? = null,
+    val isOwner: Boolean = false,
 )
 
 internal class CompetitionSelectionViewModel(private val repository: CompetitionRepository) :
     ViewModel() {
-    val competitionId = TextFieldState()
+    var code by mutableStateOf("")
+        private set
+
+    fun editCode(value: String) {
+        code = value
+        if (!state.value.loading && state.value.error != null) consumeNavigation()
+    }
+
     private val mutableState = MutableStateFlow(JoinState())
     val state = mutableState.asStateFlow()
 
     fun join() {
         if (state.value.loading) return
-        val code = competitionId.text.toString().trim().uppercase()
-        if (!code.matches(Regex("[A-Z0-9]{6}"))) {
+        val normalizedCode = code.trim().uppercase()
+        if (!normalizedCode.matches(Regex("[A-HJ-NP-Z2-9]{6}"))) {
             mutableState.value = JoinState(error = "Введите код из шести символов")
             return
         }
         mutableState.value = JoinState(loading = true)
         viewModelScope.launch {
             try {
-                mutableState.value = JoinState(competitionId = repository.join(code).id)
+                mutableState.value = JoinState(competitionId = repository.join(normalizedCode).id)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -99,7 +109,7 @@ internal class CompetitionSelectionViewModel(private val repository: Competition
                 val created = repository.create(draft)
                 if (competitions.value.scope == "owned") loadCompetitions()
                 else selectScope("owned")
-                mutableState.value = JoinState(competitionId = created.id)
+                mutableState.value = JoinState(competitionId = created.id, isOwner = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

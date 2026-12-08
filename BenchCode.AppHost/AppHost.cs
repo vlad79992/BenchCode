@@ -68,6 +68,24 @@ var gateway = builder.AddDotnetProject("gateway", "../BenchCode.Gateway/BenchCod
     .WithReference(competitionService)
     .WithEnvironment("OpenIddict__Issuer", authIssuer)
     .WaitForCompletion(composeWasmBuild);
+gateway.WithEndpoint("https", endpoint =>
+{
+    endpoint.Port = 7443;
+    endpoint.TargetPort = 7443;
+    endpoint.TargetHost = "0.0.0.0";
+    endpoint.IsProxied = false;
+    endpoint.IsExternal = true;
+});
+gateway.WithEndpoint("http", endpoint => endpoint.IsExternal = false);
+
+var gatewayCertificatePath = builder.Configuration["Gateway:Certificate:Path"];
+if (!string.IsNullOrWhiteSpace(gatewayCertificatePath))
+{
+    var gatewayCertificatePassword = builder.AddParameter("gateway-certificate-password", secret: true);
+    gateway.WithEnvironment("Kestrel__Certificates__Default__Path", gatewayCertificatePath)
+        .WithEnvironment("Kestrel__Certificates__Default__Password", gatewayCertificatePassword);
+}
+
 authService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
 competitionService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
 

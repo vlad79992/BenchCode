@@ -10,7 +10,7 @@ COPY --from=jdk /usr/lib/jvm/msopenjdk-25-${TARGETARCH} ${JAVA_HOME}
 WORKDIR /app
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates wget unzip libstdc++6 libatomic1 && \
+    apt-get install -y --no-install-recommends ca-certificates wget unzip brotli libstdc++6 libatomic1 && \
     rm -rf /var/lib/apt/lists/*
 
 COPY kotlin* ./
@@ -33,7 +33,11 @@ RUN --mount=type=cache,target=/root/.cache \
     esac; \
     ./kotlin build -m webApp -v "$COMPOSE_WASM_VARIANT"; \
     mkdir -p /app/export; \
-    cp -a "build/tasks/$task/." /app/export/
+    cp -a "build/tasks/$task/." /app/export/; \
+    find /app/export -type f \( \
+      -name '*.wasm' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o \
+      -name '*.html' -o -name '*.json' -o -name '*.svg' -o -name '*.txt' \
+    \) -exec brotli --quality=11 --keep {} \;
 
 FROM scratch AS frontend-export
 COPY --from=wasm-build /app/export/ /

@@ -26,15 +26,30 @@ private val participants =
 
 @Composable
 internal fun LeaderboardMockup(fromManagement: Boolean = false) {
-    ScreenMockup {
-        MockupTitle(
-            "Таблица лидеров",
-            "Мои соревнования / C++: базовый спринт",
-            if (fromManagement) "К управлению" else "К задачам",
-            if (fromManagement) "manage" else "competition",
-        )
+    val navigate = LocalMockupAction.current
+    LeaderboardContent(
+        title = contestNames.first(),
+        fromManagement = fromManagement,
+        onBack = { navigate(if (fromManagement) "manage" else "competition") },
+    ) {
         MockupCaption("Результаты участников · 5 студентов")
         ParticipantsTable(teacher = false, alphabetical = false)
+    }
+}
+
+@Composable
+internal fun LeaderboardContent(
+    title: String,
+    fromManagement: Boolean = false,
+    onBack: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ScreenMockup(onBack = onBack) {
+        MockupTitle("Таблица лидеров", "Мои соревнования / $title")
+        androidx.compose.material3.TextButton(onClick = onBack) {
+            Text(if (fromManagement) "К управлению" else "К задачам")
+        }
+        content()
     }
 }
 
@@ -104,34 +119,42 @@ private fun ParticipantsTable(teacher: Boolean, alphabetical: Boolean) {
 }
 
 @Composable
-internal fun MiniProfileMockup() {
-    MockupTheme {
-        MockupPanel(Modifier.width(304.dp)) {
+internal fun ProfileScreen(
+    name: String,
+    email: String? = null,
+    onBack: (() -> Unit)? = null,
+    onSignOut: () -> Unit,
+    signingOut: Boolean = false,
+    error: String? = null,
+) {
+    ScreenMockup(onBack = onBack) {
+        MockupTitle("Профиль")
+        MockupPanel(Modifier.widthIn(max = 360.dp).fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                MockupPill("БК", ScreenColors.profile)
+                ProfileBadge()
                 Column {
-                    Text("Имя Фамилия", style = MaterialTheme.typography.titleMedium)
-                    MockupCaption("user@mail.ru")
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    email?.let { MockupCaption(it) }
                 }
             }
             HorizontalDivider(color = ScreenColors.border)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            androidx.compose.material3.TextButton(onClick = onSignOut, enabled = !signingOut) {
                 Image(painterResource(Res.drawable.mockup_logout), null, Modifier.size(24.dp))
-                MockupPill(
-                    "Выйти из аккаунта",
-                    androidx.compose.ui.graphics.Color.White,
-                    ScreenColors.negativeText,
-                    action = "home",
-                )
+                Spacer(Modifier.width(8.dp))
+                Text("Выйти из аккаунта", color = ScreenColors.negativeText)
             }
         }
     }
+}
+
+@Composable
+internal fun MiniProfileMockup() {
+    val navigate = LocalMockupAction.current
+    ProfileScreen("Имя Фамилия", "user@mail.ru", onSignOut = { navigate("home") })
 }
 
 @PreviewScreenSizes @Composable private fun LeaderboardPreview() = LeaderboardMockup()

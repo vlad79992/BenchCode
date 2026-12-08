@@ -135,6 +135,7 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
                 IsPublic = run.Test.IsPublic,
                 run.Verdict,
                 run.Time,
+                run.MemoryBytes,
                 run.ExitCode
             })
             .ToListAsync(cancellationToken);
@@ -148,6 +149,7 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
                 run.TestOrderNo,
                 run.Verdict,
                 canSeeDetails ? run.Time : null,
+                canSeeDetails ? run.MemoryBytes : null,
                 canSeeDetails ? run.ExitCode : null);
         }).ToArray();
 
@@ -182,6 +184,7 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
                 IsPublic = item.Test.IsPublic,
                 item.Verdict,
                 item.Time,
+                item.MemoryBytes,
                 item.ExitCode,
                 item.Stdout,
                 item.Stderr,
@@ -201,6 +204,7 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
             run.TestOrderNo,
             run.Verdict,
             run.Time,
+            run.MemoryBytes,
             run.ExitCode,
             run.Input,
             run.Expected,
@@ -281,6 +285,7 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
         int TestOrderNo,
         Verdict Verdict,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TimeSpan? Time,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? MemoryBytes,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ExitCode);
 
     public sealed record RunDetails(
@@ -289,6 +294,7 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
         int TestOrderNo,
         Verdict Verdict,
         TimeSpan Time,
+        long MemoryBytes,
         long ExitCode,
         string Input,
         string Expected,

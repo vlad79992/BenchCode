@@ -30,8 +30,24 @@ internal data class AuthState(
 }
 
 internal class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
-    private val mutableState = MutableStateFlow(AuthState())
+    private val mutableState = MutableStateFlow(AuthState(submitting = true))
     val state = mutableState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            try {
+                val authenticated = repository.restoreSession()
+                mutableState.update {
+                    it.copy(authenticated = authenticated, submitting = false)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                println("Auth session restore failed: $failure")
+                mutableState.update { it.copy(submitting = false) }
+            }
+        }
+    }
 
     fun edit(field: AuthField, value: String) {
         mutableState.update {
@@ -119,7 +135,8 @@ internal class AuthViewModel(private val repository: AuthRepository) : ViewModel
                 mutableState.update {
                     it.copy(message = failure.message, offerLogin = failure.offerLogin)
                 }
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                println("Auth operation failed: $failure")
                 mutableState.update {
                     it.copy(message = "Не удалось связаться с сервером. Попробуйте ещё раз")
                 }

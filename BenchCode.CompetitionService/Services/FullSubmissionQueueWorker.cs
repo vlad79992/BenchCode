@@ -164,7 +164,8 @@ public sealed class FullSubmissionQueueWorker(
                 Stdout = outcome.Stdout,
                 Stderr = outcome.Stderr,
                 ExitCode = outcome.ExitCode,
-                Time = outcome.Time
+                Time = outcome.Time,
+                MemoryBytes = outcome.MemoryBytes
             });
         }
 

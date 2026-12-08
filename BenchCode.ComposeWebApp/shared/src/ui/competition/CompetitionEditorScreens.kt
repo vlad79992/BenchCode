@@ -260,15 +260,10 @@ internal fun TaskEditorScreen(
 
 @Composable
 private fun EditorScreen(onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
-    if (onBack == null) ScreenMockup(body = content)
-    else
-        CompetitionPage(
-            "Соревнования",
-            "Назад",
-            onBack,
-        ) {
-            content()
-        }
+    ScreenMockup(
+        onBack = onBack,
+        body = content,
+    )
 }
 
 @Composable

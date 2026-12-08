@@ -31,7 +31,8 @@ internal data class TaskState(
 
 internal class TaskViewModel(
     private val competitionId: String,
-    private val taskId: Int,
+    private val taskId: String,
+    private val isOwner: Boolean,
     private val repository: CompetitionRepository,
 ) : ViewModel() {
     private val drafts = mutableMapOf<Int, String>()
@@ -44,7 +45,7 @@ internal class TaskViewModel(
     }
 
     fun load() = runRequest {
-        val task = repository.task(competitionId, taskId)
+        val task = repository.task(taskId)
         mutableState.update { it.copy(task = task) }
         (state.value.language?.takeIf { it in task.allowedLanguages }
                 ?: task.allowedLanguages.firstOrNull())
@@ -78,24 +79,26 @@ internal class TaskViewModel(
         }
     }
 
-    fun submit() {
+    fun submit(onAccepted: () -> Unit) {
         val current = state.value
         val language = current.language ?: return
         if (current.code.isBlank() || current.busy) return
         runRequest {
-            val submitted = repository.submit(competitionId, taskId, language, current.code)
+            val submitted = repository.submit(taskId, language, current.code)
             mutableState.update { it.copy(result = submitted) }
+            onAccepted()
             refreshUntilFinished(submitted)
         }
     }
 
-    fun testPublic() {
+    fun testPublic(onAccepted: () -> Unit) {
         val current = state.value
         val language = current.language ?: return
         if (current.code.isBlank() || current.busy) return
         runRequest {
-            repository.testPublic(competitionId, taskId, language, current.code)
+            repository.testPublic(taskId, language, current.code)
             mutableState.update { it.copy(publicTestRequested = true) }
+            onAccepted()
         }
     }
 
@@ -105,7 +108,11 @@ internal class TaskViewModel(
 
     fun loadSubmissions(reset: Boolean = false) = runRequest {
         val page = if (reset) 1 else state.value.submissionPage + 1
-        val submissions = repository.myTaskSubmissions(competitionId, taskId, page)
+        val submissions = repository.myTaskSubmissions(
+            taskId,
+            page,
+            includeSubmitterNames = isOwner,
+        )
         mutableState.update {
             it.copy(
                 submissions =
@@ -119,7 +126,7 @@ internal class TaskViewModel(
     }
 
     fun openSubmission(submission: Submission) = runRequest {
-        val details = repository.submission(competitionId, taskId, submission.id)
+        val details = repository.submission(submission.id)
         mutableState.update { it.copy(openedSubmission = details) }
     }
 
@@ -137,7 +144,7 @@ internal class TaskViewModel(
         repeat(15) {
             if (result.status != 0) return
             delay(2000)
-            result = repository.submission(competitionId, taskId, result.id)
+            result = repository.submission(result.id)
             mutableState.update { it.copy(result = result) }
         }
     }

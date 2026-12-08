@@ -163,7 +163,7 @@ private fun MockupNavigation(startScreen: String) {
                 "solutions" -> MySolutionsMockup(attempts)
                 "leaderboard" -> LeaderboardMockup()
                 "management-leaderboard" -> LeaderboardMockup(fromManagement = true)
-                "profile" -> ScreenMockup { MiniProfileMockup() }
+                "profile" -> MiniProfileMockup()
                 "teacher" -> TeacherCompetitionsMockup()
                 "create",
                 "new-competition",
@@ -300,7 +300,7 @@ private val demoAcceptedCode =
 internal val demoSubmissionExamples =
     listOf(
         Submission(
-            3,
+            "3",
             1,
             verdict = 0,
             timeMs = 18,
@@ -311,7 +311,7 @@ internal val demoSubmissionExamples =
             testResults = List(10) { SubmissionTestResult(0) },
         ),
         Submission(
-            2,
+            "2",
             1,
             verdict = 1,
             timeMs = 24,
@@ -322,7 +322,7 @@ internal val demoSubmissionExamples =
             testResults = List(10) { SubmissionTestResult(if (it < 7) 0 else 1) },
         ),
         Submission(
-            1,
+            "1",
             1,
             verdict = 2,
             language = 0,
@@ -335,7 +335,7 @@ internal val demoSubmissionExamples =
 private fun detailsAreSample(details: TaskDetails?, task: String): Boolean =
     details == null && task == "Сумма диапазона"
 
-private val demoTasks =
+internal val demoTasks =
     listOf(
         TaskDraft(
             "Сумма диапазона",
@@ -349,12 +349,50 @@ private val demoTasks =
     )
 
 @Composable
-private fun StudentCompetitionMockup(
+internal fun StudentCompetitionMockup(
     contest: String = contestNames.first(),
     customTasks: List<TaskDraft>? = null,
 ) {
-    ScreenMockup {
-        MockupTitle(contest, "Мои соревнования / $contest")
+    val navigate = LocalMockupAction.current
+    val tasks =
+        customTasks?.map { it.name }
+            ?: listOf("Сумма диапазона", "Разворот массива", "Поиск элемента", "Числа Фибоначчи")
+    val statuses = listOf("Проверяется", "Не решалась", "Решена", "Ошибка")
+    val badges = listOf("C", "P", "A", "C")
+    StudentCompetitionContent(
+        title = contest,
+        status = "В процессе",
+        deadline = "Закроется 15 декабря 2026 г. в 18:00",
+        description =
+            if (contest == contestNames.first())
+                "Первый контест по основам C++: ввод-вывод, циклы, массивы и функции."
+            else contest,
+        onLeaderboard = { navigate("leaderboard") },
+    ) {
+        tasks.forEachIndexed { index, task ->
+            ContestMockupRow(
+                task,
+                "C++",
+                status = statuses[index % statuses.size],
+                badge = badges[index % badges.size],
+                destination = "task:$task",
+            )
+        }
+    }
+}
+
+@Composable
+internal fun StudentCompetitionContent(
+    title: String,
+    status: String?,
+    deadline: String?,
+    description: String?,
+    onLeaderboard: (() -> Unit)?,
+    onOpenSettings: (() -> Unit)? = null,
+    tasks: @Composable ColumnScope.() -> Unit,
+) {
+    ScreenMockup(onOpenSettings = onOpenSettings) {
+        MockupTitle(title, "Мои соревнования / $title")
         MockupPanel(Modifier.fillMaxWidth(), ScreenColors.hero) {
             FlowRow(
                 Modifier.fillMaxWidth(),
@@ -366,48 +404,26 @@ private fun StudentCompetitionMockup(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ContestBadge("C", Modifier.size(90.dp))
+                    ContestBadge(title.firstOrNull()?.uppercase() ?: "•", Modifier.size(90.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        MockupHeading("В процессе")
-                        MockupCaption("Закроется 15 декабря 2026 г. в 18:00")
-                        Text(
-                            if (contest == contestNames.first())
-                                "Первый контест по основам C++: ввод-вывод, циклы, массивы и функции."
-                            else contest
-                        )
+                        status?.let { MockupHeading(it) }
+                        deadline?.let { MockupCaption(it) }
+                        description?.let { Text(it) }
                     }
                 }
-                MockupPill(
-                    "✪  Таблица лидеров",
-                    androidx.compose.ui.graphics.Color.White,
-                    ScreenColors.purple,
-                    action = "leaderboard",
-                )
+                onLeaderboard?.let {
+                    MockupPill(
+                        "✪  Таблица лидеров",
+                        androidx.compose.ui.graphics.Color.White,
+                        ScreenColors.purple,
+                        onClick = it,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(4.dp))
         MockupHeading("Задачи")
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val tasks =
-                customTasks?.map { it.name }
-                    ?: listOf(
-                        "Сумма диапазона",
-                        "Разворот массива",
-                        "Поиск элемента",
-                        "Числа Фибоначчи",
-                    )
-            val statuses = listOf("Проверяется", "Не решалась", "Решена", "Ошибка")
-            val badges = listOf("C", "P", "A", "C")
-            tasks.forEachIndexed { index, task ->
-                ContestMockupRow(
-                    task,
-                    "C++",
-                    status = statuses[index % statuses.size],
-                    badge = badges[index % badges.size],
-                    destination = "task:$task",
-                )
-            }
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = tasks)
     }
 }
 
