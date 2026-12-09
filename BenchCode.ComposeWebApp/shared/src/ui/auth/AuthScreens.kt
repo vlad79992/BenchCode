@@ -54,30 +54,38 @@ private fun LoginContent(
     onRegister: () -> Unit,
 ) {
     AuthLayout("Вход", state) {
-        AuthInput(
-            "Электронный адрес",
-            AuthField.Email,
-            state,
-            onEdit,
-            KeyboardType.Email,
-            onSubmit,
-        )
-        AuthInput(
-            "Пароль",
-            AuthField.Password,
-            state,
-            onEdit,
-            KeyboardType.Password,
-            onSubmit,
-        )
-        Row {
-            TextButton(
-                enabled = !state.submitting,
-                onClick = onRegister,
-            ) {
-                Text("Регистрация")
+        BrowserCredentialForm(
+            mode = AuthFormMode.Login,
+            state = state,
+            onEdit = onEdit,
+            onSubmit = onSubmit,
+            onRegister = onRegister,
+        ) {
+            AuthInput(
+                "Электронный адрес",
+                AuthField.Email,
+                state,
+                onEdit,
+                KeyboardType.Email,
+                onSubmit,
+            )
+            AuthInput(
+                "Пароль",
+                AuthField.Password,
+                state,
+                onEdit,
+                KeyboardType.Password,
+                onSubmit,
+            )
+            Row {
+                TextButton(
+                    enabled = !state.submitting,
+                    onClick = onRegister,
+                ) {
+                    Text("Регистрация")
+                }
+                Button(enabled = !state.submitting, onClick = onSubmit) { Text("Войти") }
             }
-            Button(enabled = !state.submitting, onClick = onSubmit) { Text("Войти") }
         }
     }
 }
@@ -113,23 +121,30 @@ private fun RegistrationContent(
     onBack: () -> Unit,
 ) {
     AuthLayout("Регистрация", state) {
-        AuthInput(
-            "Фамилия",
-            AuthField.LastName,
-            state,
-            onEdit,
+        BrowserCredentialForm(
+            mode = AuthFormMode.Profile,
+            state = state,
+            onEdit = onEdit,
             onSubmit = onSubmit,
-        )
-        AuthInput("Имя", AuthField.FirstName, state, onEdit, onSubmit = onSubmit)
-        AuthInput(
-            "Электронный адрес",
-            AuthField.Email,
-            state,
-            onEdit,
-            KeyboardType.Email,
-            onSubmit,
-        )
-        Button(onClick = onSubmit) { Text("Далее") }
+        ) {
+            AuthInput(
+                "Фамилия",
+                AuthField.LastName,
+                state,
+                onEdit,
+                onSubmit = onSubmit,
+            )
+            AuthInput("Имя", AuthField.FirstName, state, onEdit, onSubmit = onSubmit)
+            AuthInput(
+                "Электронный адрес",
+                AuthField.Email,
+                state,
+                onEdit,
+                KeyboardType.Email,
+                onSubmit,
+            )
+            Button(onClick = onSubmit) { Text("Далее") }
+        }
         TextButton(onClick = onBack) { Text("Назад") }
     }
 }
@@ -143,6 +158,7 @@ internal fun RegistrationPasswordScreen(profile: AppRoute.RegistrationPassword) 
     NavigateAfterAuth(state.authenticated)
     val submit = { if (!viewModel.state.value.offerLogin) viewModel.register(profile) }
     RegistrationPasswordContent(
+        profile.email,
         state,
         viewModel::edit,
         submit,
@@ -155,6 +171,7 @@ internal fun RegistrationPasswordScreen(profile: AppRoute.RegistrationPassword) 
 
 @Composable
 private fun RegistrationPasswordContent(
+    email: String,
     state: AuthState,
     onEdit: (AuthField, String) -> Unit,
     onSubmit: () -> Unit,
@@ -162,25 +179,33 @@ private fun RegistrationPasswordContent(
     onLogin: () -> Unit,
 ) {
     AuthLayout("Создайте пароль", state) {
-        AuthInput(
-            "Пароль",
-            AuthField.Password,
-            state,
-            onEdit,
-            KeyboardType.Password,
-            onSubmit,
-            hint = registrationPasswordRequirements,
-        )
-        AuthInput(
-            "Повторите пароль",
-            AuthField.Confirmation,
-            state,
-            onEdit,
-            KeyboardType.Password,
-            onSubmit,
-        )
-        Button(enabled = !state.submitting && !state.offerLogin, onClick = onSubmit) {
-            Text("Зарегистрироваться")
+        BrowserCredentialForm(
+            mode = AuthFormMode.NewPassword,
+            state = state,
+            registrationEmail = email,
+            onEdit = onEdit,
+            onSubmit = onSubmit,
+        ) {
+            AuthInput(
+                "Пароль",
+                AuthField.Password,
+                state,
+                onEdit,
+                KeyboardType.Password,
+                onSubmit,
+                hint = registrationPasswordRequirements,
+            )
+            AuthInput(
+                "Повторите пароль",
+                AuthField.Confirmation,
+                state,
+                onEdit,
+                KeyboardType.Password,
+                onSubmit,
+            )
+            Button(enabled = !state.submitting && !state.offerLogin, onClick = onSubmit) {
+                Text("Зарегистрироваться")
+            }
         }
         if (state.offerLogin) {
             FilledTonalButton(onClick = onLogin) { Text("Войти с этим адресом") }
@@ -404,5 +429,5 @@ private fun RegistrationPreview() {
 @PreviewScreenSizes
 @Composable
 private fun RegistrationPasswordPreview() {
-    RegistrationPasswordContent(AuthState(), { _, _ -> }, {}, {}, {})
+    RegistrationPasswordContent("student@example.com", AuthState(), { _, _ -> }, {}, {}, {})
 }
