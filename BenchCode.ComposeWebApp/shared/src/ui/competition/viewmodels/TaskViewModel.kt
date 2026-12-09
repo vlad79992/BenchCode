@@ -21,7 +21,6 @@ internal data class TaskState(
     val result: Submission? = null,
     val busy: Boolean = false,
     val error: String? = null,
-    val publicTestRequested: Boolean = false,
     val publicResult: Submission? = null,
     val submissions: List<Submission>? = null,
     val submissionPage: Int = 0,
@@ -85,7 +84,7 @@ internal class TaskViewModel(
         if (current.code.isBlank() || current.busy) return
         runRequest {
             val submitted = repository.submit(taskId, language, current.code)
-            mutableState.update { it.copy(result = submitted) }
+            mutableState.update { it.copy(result = submitted, publicResult = null) }
             onAccepted()
             refreshUntilFinished(submitted)
         }
@@ -96,14 +95,11 @@ internal class TaskViewModel(
         val language = current.language ?: return
         if (current.code.isBlank() || current.busy) return
         runRequest {
-            repository.testPublic(taskId, language, current.code)
-            mutableState.update { it.copy(publicTestRequested = true) }
+            mutableState.update { it.copy(result = null, publicResult = null) }
+            val result = repository.testPublic(taskId, language, current.code)
+            mutableState.update { it.copy(publicResult = result) }
             onAccepted()
         }
-    }
-
-    fun dismissPublicTestMessage() {
-        mutableState.update { it.copy(publicTestRequested = false) }
     }
 
     fun loadSubmissions(reset: Boolean = false) = runRequest {

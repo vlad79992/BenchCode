@@ -72,18 +72,7 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
     }
     TrackScreenView("/task", route)
     val reachGoal = LocalGoalReached.current
-    if (state.publicTestRequested) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissPublicTestMessage,
-            title = { Text("Публичные тесты") },
-            text = {
-                Text("Запрос принят. Сервер пока не возвращает результаты публичных тестов.")
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::dismissPublicTestMessage) { Text("Закрыть") }
-            },
-        )
-    }
+
     TaskContent(
         state,
         { backstack.removeAt(backstack.lastIndex) },
@@ -448,7 +437,7 @@ private fun TaskEditor(
                                     .verticalScroll(rememberScrollState())
                             else Modifier
                         Box(resultSize) {
-                            if (state.publicResult != null) PublicTestResult(result)
+                            if (state.publicResult != null) PublicTestResult(result, task.publicTests.size)
                             else VerificationResult(result, onBack)
                         }
                     }
@@ -548,30 +537,55 @@ private fun VerificationPending(onRefresh: (() -> Unit)? = null, refreshing: Boo
 }
 
 @Composable
-private fun PublicTestResult(result: Submission) {
-    val total = result.testResults.size
+private fun PublicTestResult(result: Submission, total: Int) {
     val passed = result.testResults.count { it.verdict == 0 }
+    val accepted = result.verdict == 0
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color =
-            if (passed == total) acceptedResultBackground
+            if (accepted) acceptedResultBackground
             else MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Публичные тесты",
+                if (accepted) "Публичные тесты пройдены" else publicVerdictLabel(result.verdict),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                color = if (accepted) acceptedResultTitle else MaterialTheme.colorScheme.onErrorContainer,
             )
             Text("Пройдено $passed из $total тестов")
+            result.testResults.forEachIndexed { index, test ->
+                val testNo = test.testOrderNo ?: index + 1
+                Text(
+                    "Тест $testNo — ${publicVerdictLabel(test.verdict)}",
+                    color = if (test.verdict == 0) acceptedResultTitle
+                    else MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            result.compilerOutput
+                ?.takeIf(String::isNotBlank)
+                ?.let { Text(it, fontFamily = FontFamily.Monospace) }
             Text(
-                "Демонстрационный результат. В историю решений не добавляется.",
+                "Проверка не добавляется в историю решений.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
     }
 }
+
+private fun publicVerdictLabel(verdict: Int?): String =
+    when (verdict) {
+        0 -> "Пройден"
+        1 -> "Неверный ответ"
+        2 -> "Превышен лимит времени"
+        3 -> "Превышен лимит памяти"
+        4 -> "Ошибка выполнения"
+        5 -> "Превышен лимит вывода"
+        6 -> "Ошибка компиляции"
+        else -> "Проверка завершена"
+    }
 
 @Composable
 private fun VerificationResult(result: Submission, onBack: () -> Unit) {

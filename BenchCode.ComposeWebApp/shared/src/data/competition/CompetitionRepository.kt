@@ -99,7 +99,11 @@ internal data class LeaderboardSubmission(
     val memoryBytes: Long? = null,
 )
 
-@Serializable internal data class SubmissionTestResult(val verdict: Int)
+@Serializable
+internal data class SubmissionTestResult(
+    val verdict: Int,
+    val testOrderNo: Int? = null,
+)
 
 @Serializable
 internal data class CreateCompetitionRequest(
@@ -265,6 +269,25 @@ private data class SubmissionRunsApiResponse(
 
 @Serializable
 private data class SubmissionRunApiResponse(val verdict: Int)
+
+@Serializable
+private data class PublicCheckApiResponse(
+    val completed: Boolean,
+    val built: Boolean,
+    val buildError: String? = null,
+    val finalVerdict: Int? = null,
+    val runs: List<PublicCheckRunApiResponse> = emptyList(),
+    val error: String? = null,
+)
+
+@Serializable
+private data class PublicCheckRunApiResponse(
+    val testOrderNo: Int,
+    val outcome: PublicCheckOutcomeApiResponse,
+)
+
+@Serializable
+private data class PublicCheckOutcomeApiResponse(val verdict: Int)
 
 internal class CompetitionRepository(
     private val client: HttpClient,
@@ -530,17 +553,30 @@ internal class CompetitionRepository(
         }
     }
 
-    suspend fun testPublic(taskId: String, language: Int, code: String) {
-        checkedResponse(
-            "/tasks/${taskId.encodeURLPathPart()}/submissions",
-            HttpMethod.Post,
-            json.encodeToString(
-                CreateSubmissionApiRequest(
-                    mode = "PublicCheck",
-                    language = language.toBackendLanguage(),
-                    code = code,
-                )
-            ),
+    suspend fun testPublic(taskId: String, language: Int, code: String): Submission {
+        val response =
+            request<PublicCheckApiResponse>(
+                "/tasks/${taskId.encodeURLPathPart()}/submissions",
+                json.encodeToString(
+                    CreateSubmissionApiRequest(
+                        mode = "PublicCheck",
+                        language = language.toBackendLanguage(),
+                        code = code,
+                    )
+                ),
+            )
+        if (!response.completed) {
+            error(response.error ?: "Не удалось завершить проверку публичных тестов")
+        }
+
+        return Submission(
+            id = "public-check",
+            status = 1,
+            verdict = response.finalVerdict ?: if (!response.built) 6 else null,
+            compilerOutput = response.buildError,
+            testResults = response.runs.map {
+                SubmissionTestResult(it.outcome.verdict, it.testOrderNo)
+            },
         )
     }
 
