@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
+import kotlin.time.Instant
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.mockup_trash
 import org.codebench.composewebapp.ui.preview.*
@@ -52,7 +53,24 @@ internal fun CompetitionEditorScreen(
 ) {
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var description by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
-    var deadline by rememberSaveable { mutableStateOf(initial?.deadline.orEmpty()) }
+    val initialDeadline =
+        remember(initial?.deadline) {
+            val value = initial?.deadline.orEmpty().trim()
+            val parts = value.split(' ', limit = 2)
+            val previewDate = parts.first().split('.')
+            runCatching { Instant.parse(value).toString().replace('T', ' ').take(16) }
+                .getOrDefault(
+                    if (previewDate.size == 3) {
+                        previewDate.reversed().joinToString("-") + " " + parts.getOrElse(1) { "" }
+                    } else value
+                )
+        }
+    var deadlineDate by rememberSaveable {
+        mutableStateOf(initialDeadline.substringBefore(' '))
+    }
+    var deadlineTime by rememberSaveable {
+        mutableStateOf(initialDeadline.substringAfter(' ', ""))
+    }
     var time by rememberSaveable { mutableStateOf((initial?.timeMs ?: 1000).toString()) }
     var memory by rememberSaveable { mutableStateOf((initial?.memoryMb ?: 256).toString()) }
     var error by rememberSaveable { mutableStateOf("") }
@@ -67,10 +85,16 @@ internal fun CompetitionEditorScreen(
                 EditorField("Название соревнования", name, { name = it }, singleLine = true)
                 EditorField("Описание", description, { description = it }, minLines = 2)
                 MockupHeading("Расписание")
-                EditorField("Дата завершения", deadline, { deadline = it }, singleLine = true)
-                MockupCaption(
-                    if (onBack == null) "Необязательно · ДД.ММ.ГГГГ ЧЧ:ММ"
-                    else "Необязательно · ГГГГ-ММ-ДД ЧЧ:ММ (UTC)"
+                CompetitionDeadlineFields(
+                    date = deadlineDate,
+                    time = deadlineTime,
+                    onDateChange = { deadlineDate = it },
+                    onTimeChange = { deadlineTime = it },
+                    onClear = {
+                        deadlineDate = ""
+                        deadlineTime = ""
+                    },
+                    enabled = !saving,
                 )
                 MockupHeading("Лимиты")
                 EditorLimits(time, memory, { time = it }, { memory = it })
@@ -82,7 +106,8 @@ internal fun CompetitionEditorScreen(
                     onClick = {
                         val timeMs = time.toIntOrNull()
                         val memoryMb = memory.toIntOrNull()
-                        val serverDeadline = deadline.trim().replace(' ', 'T') + ":00Z"
+                        val hasDeadline = deadlineDate.isNotBlank() || deadlineTime.isNotBlank()
+                        val serverDeadline = "${deadlineDate}T${deadlineTime.trim()}:00Z"
                         error =
                             when {
                                 name.isBlank() -> "Введите название соревнования."
@@ -91,16 +116,9 @@ internal fun CompetitionEditorScreen(
                                     timeMs <= 0 ||
                                     memoryMb <= 0 ->
                                     "Лимиты должны быть положительными целыми числами."
-                                onBack != null &&
-                                    deadline.isNotBlank() &&
-                                    runCatching { kotlin.time.Instant.parse(serverDeadline) }
-                                        .isFailure ->
-                                    "Укажите дату в формате ГГГГ-ММ-ДД ЧЧ:ММ (UTC)."
-                                onBack == null &&
-                                    deadline.isNotBlank() &&
-                                    !deadline.matches(
-                                        Regex("\\d{2}\\.\\d{2}\\.\\d{4} \\d{2}:\\d{2}")
-                                    ) -> "Укажите дату в формате ДД.ММ.ГГГГ ЧЧ:ММ."
+                                hasDeadline &&
+                                    runCatching { Instant.parse(serverDeadline) }.isFailure ->
+                                    "Выберите дату и укажите время завершения в формате ЧЧ:ММ (UTC)."
                                 else -> ""
                             }
                         if (error.isEmpty() && timeMs != null && memoryMb != null) {
@@ -109,8 +127,12 @@ internal fun CompetitionEditorScreen(
                                     name = name.trim(),
                                     description = description.trim(),
                                     deadline =
-                                        if (onBack != null && deadline.isNotBlank()) serverDeadline
-                                        else deadline,
+                                        when {
+                                            !hasDeadline -> ""
+                                            onBack != null -> serverDeadline
+                                            else ->
+                                                "${formatEditorDate(deadlineDate)} ${deadlineTime.trim()}"
+                                        },
                                     timeMs = timeMs,
                                     memoryMb = memoryMb,
                                 )
@@ -131,6 +153,69 @@ internal fun CompetitionEditorScreen(
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CompetitionDeadlineFields(
+    date: String,
+    time: String,
+    onDateChange: (String) -> Unit,
+    onTimeChange: (String) -> Unit,
+    onClear: () -> Unit,
+    enabled: Boolean,
+) {
+    var calendarOpen by rememberSaveable { mutableStateOf(false) }
+    Text("Дата завершения", style = MaterialTheme.typography.labelLarge)
+    OutlinedButton(
+        onClick = { calendarOpen = true },
+        enabled = enabled,
+    ) {
+        Text(if (date.isBlank()) "Выбрать дату" else formatEditorDate(date))
+    }
+    OutlinedTextField(
+        value = time,
+        onValueChange = onTimeChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Время завершения (UTC)") },
+        placeholder = { Text("ЧЧ:ММ") },
+        singleLine = true,
+        enabled = enabled,
+    )
+    if (date.isNotBlank() || time.isNotBlank()) {
+        TextButton(onClick = onClear, enabled = enabled) { Text("Убрать срок") }
+    } else {
+        MockupCaption("Срок завершения необязателен.")
+    }
+    if (calendarOpen) {
+        val selectedDate = runCatching { Instant.parse("${date}T00:00:00Z") }.getOrNull()
+        val picker =
+            rememberDatePickerState(initialSelectedDateMillis = selectedDate?.toEpochMilliseconds())
+        DatePickerDialog(
+            onDismissRequest = { calendarOpen = false },
+            confirmButton = {
+                TextButton(
+                    enabled = picker.selectedDateMillis != null,
+                    onClick = {
+                        picker.selectedDateMillis?.let { millis ->
+                            onDateChange(Instant.fromEpochMilliseconds(millis).toString().take(10))
+                        }
+                        calendarOpen = false
+                    },
+                ) {
+                    Text("Выбрать")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { calendarOpen = false }) { Text("Отмена") }
+            },
+        ) {
+            DatePicker(state = picker, title = null, headline = null, showModeToggle = false)
+        }
+    }
+}
+
+private fun formatEditorDate(isoDate: String): String =
+    isoDate.split('-').reversed().joinToString(".")
 
 @Composable
 internal fun TaskEditorScreen(
