@@ -15,8 +15,13 @@ import org.codebench.composewebapp.data.competition.PublicExample
 import org.codebench.composewebapp.data.competition.Submission
 import org.codebench.composewebapp.data.competition.SubmissionTestResult
 import org.codebench.composewebapp.data.competition.TaskDetails
+import org.codebench.composewebapp.ui.auth.LoginPreviewContent
+import org.codebench.composewebapp.ui.auth.RegistrationPasswordPreviewContent
+import org.codebench.composewebapp.ui.auth.RegistrationPreviewContent
 import org.codebench.composewebapp.ui.competition.*
 import org.codebench.composewebapp.ui.competition.TaskDemoScreen
+import org.codebench.composewebapp.ui.competition.components.AccountMenuState
+import org.codebench.composewebapp.ui.competition.components.LocalAccountMenu
 
 @Composable
 fun MockupDemo(startScreen: String = "home") {
@@ -34,6 +39,7 @@ private fun MockupNavigation(startScreen: String) {
     }
     var contest by remember { mutableStateOf(contestNames.first()) }
     var task by remember { mutableStateOf("Сумма диапазона") }
+    var demoEmail by remember { mutableStateOf("") }
     var selectedStudent by remember { mutableStateOf("Дмитрий Иванов") }
     val stateHolder = rememberSaveableStateHolder()
     val drafts = remember { mutableStateListOf<CompetitionDraft>() }
@@ -54,6 +60,15 @@ private fun MockupNavigation(startScreen: String) {
     }
     var selectedAction by remember { mutableStateOf<String?>(null) }
     CompositionLocalProvider(
+        LocalAccountMenu provides
+            AccountMenuState(
+                name = "Александра Смирнова",
+                email = "alexandra@example.test",
+                onSignOut = {
+                    history.clear()
+                    open("signed-out")
+                },
+            ),
         LocalMockupHasResults provides hasNewResult,
         LocalMockupCanGoBack provides (history.size > 1),
         LocalMockupAction provides
@@ -159,6 +174,21 @@ private fun MockupNavigation(startScreen: String) {
     ) {
         stateHolder.SaveableStateProvider(screen) {
             when (screen) {
+                "signed-out" -> LoginPreviewContent({ open("home") }, { open("demo-register") })
+                "demo-register" ->
+                    RegistrationPreviewContent(
+                        onContinue = { email ->
+                            demoEmail = email
+                            open("demo-password")
+                        },
+                        onBack = { open("signed-out") },
+                    )
+                "demo-password" ->
+                    RegistrationPasswordPreviewContent(
+                        email = demoEmail,
+                        onContinue = { open("home") },
+                        onBack = { open("demo-register") },
+                    )
                 "organizing" -> HomeMockup(organizing = true, drafts = drafts)
                 "solutions" -> MySolutionsMockup(attempts)
                 "leaderboard" -> LeaderboardMockup()
@@ -241,6 +271,15 @@ private fun MockupNavigation(startScreen: String) {
                                 else open("competition")
                             },
                             details = custom,
+                            onNext =
+                                (draft?.tasks?.map { it.name } ?: demoStudentTaskNames)
+                                    .let { names ->
+                                        names
+                                            .indexOf(task)
+                                            .takeIf { it >= 0 }
+                                            ?.let { names.getOrNull(it + 1) }
+                                    }
+                                    ?.let { next -> { task = next } },
                             submissions =
                                 attempts[key]
                                     ?: if (detailsAreSample(custom, task)) demoSubmissionExamples
@@ -348,15 +387,16 @@ internal val demoTasks =
         )
     )
 
+private val demoStudentTaskNames =
+    listOf("Сумма диапазона", "Разворот массива", "Поиск элемента", "Числа Фибоначчи")
+
 @Composable
 internal fun StudentCompetitionMockup(
     contest: String = contestNames.first(),
     customTasks: List<TaskDraft>? = null,
 ) {
     val navigate = LocalMockupAction.current
-    val tasks =
-        customTasks?.map { it.name }
-            ?: listOf("Сумма диапазона", "Разворот массива", "Поиск элемента", "Числа Фибоначчи")
+    val tasks = customTasks?.map { it.name } ?: demoStudentTaskNames
     val statuses = listOf("Проверяется", "Не решалась", "Решена", "Ошибка")
     val badges = listOf("C", "P", "A", "C")
     StudentCompetitionContent(
@@ -388,10 +428,9 @@ internal fun StudentCompetitionContent(
     deadline: String?,
     description: String?,
     onLeaderboard: (() -> Unit)?,
-    onOpenSettings: (() -> Unit)? = null,
     tasks: @Composable ColumnScope.() -> Unit,
 ) {
-    ScreenMockup(onOpenSettings = onOpenSettings) {
+    ScreenMockup {
         MockupTitle(title, "Мои соревнования / $title")
         MockupPanel(Modifier.fillMaxWidth(), ScreenColors.hero) {
             FlowRow(

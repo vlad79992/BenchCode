@@ -15,6 +15,7 @@ import org.codebench.composewebapp.ui.competition.starterCode
 
 internal data class TaskState(
     val task: TaskDetails? = null,
+    val nextTaskId: String? = null,
     val language: Int? = null,
     val code: String = "",
     val canUndo: Boolean = false,
@@ -46,11 +47,36 @@ internal class TaskViewModel(
 
     fun load() = runRequest {
         val task = repository.task(taskId)
+        val restore = state.value.task == null
+        val latest =
+            if (restore) requestOptional { repository.latestTaskSolution(taskId) } else null
+        val restoredLanguage = latest?.language?.takeIf { it in task.allowedLanguages }
+        val restoredCode = latest?.code
+        if (restoredLanguage != null && restoredCode != null) {
+            drafts[restoredLanguage] = restoredCode
+        }
         mutableState.update { it.copy(task = task) }
         (state.value.language?.takeIf { it in task.allowedLanguages }
+                ?: restoredLanguage
                 ?: task.allowedLanguages.firstOrNull())
             ?.let(::select)
+
+        val nextId = requestOptional {
+            val tasks = repository.tasks(competitionId).sortedBy { it.orderNo }
+            val index = tasks.indexOfFirst { it.id == taskId }
+            if (index < 0) null else tasks.drop(index + 1).firstOrNull { !it.isArchived }?.id
+        }
+        mutableState.update { it.copy(nextTaskId = nextId) }
     }
+
+    private suspend fun <T> requestOptional(action: suspend () -> T): T? =
+        try {
+            action()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
 
     fun edit(code: String) {
         val current = state.value
@@ -108,11 +134,12 @@ internal class TaskViewModel(
 
     fun loadSubmissions(reset: Boolean = false) = runRequest {
         val page = if (reset) 1 else state.value.submissionPage + 1
-        val submissions = repository.myTaskSubmissions(
-            taskId,
-            page,
-            includeSubmitterNames = isOwner,
-        )
+        val submissions =
+            repository.myTaskSubmissions(
+                taskId,
+                page,
+                includeSubmitterNames = isOwner,
+            )
         mutableState.update {
             it.copy(
                 submissions =

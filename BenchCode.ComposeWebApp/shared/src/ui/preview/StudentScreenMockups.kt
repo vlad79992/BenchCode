@@ -108,11 +108,10 @@ internal fun HomeScreenContent(
     organizing: Boolean,
     onCreate: () -> Unit,
     joinControls: @Composable (Boolean) -> Unit,
-    onOpenSettings: (() -> Unit)? = null,
     competitions: @Composable (String) -> Unit,
 ) {
     var filter by rememberSaveable(organizing) { mutableStateOf("Все") }
-    ScreenMockup(homeMode = organizing, onOpenSettings = onOpenSettings) {
+    ScreenMockup(homeMode = organizing) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth < 640.dp
             MockupPanel(
@@ -367,36 +366,62 @@ internal fun ContestMockupRow(
     onDelete: (() -> Unit)? = null,
 ) {
     MockupPanel(Modifier.fillMaxWidth(), ScreenColors.card, padding = 20) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (badge != null) ContestBadge(badge)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                MockupCaption(subtitle)
-                date?.let { MockupCaption(it) }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                status?.let {
-                    when (it) {
-                        "Завершилось",
-                        "Не решалась" -> MockupPill(it, ScreenColors.navigation, ScreenColors.muted)
-                        "Проверяется" ->
-                            MockupPill(it, ScreenColors.peach, ScreenColors.pendingText)
-                        else -> VerdictMockup(it, it != "Неверный ответ" && it != "Ошибка")
-                    }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 440.dp
+            val actionsWidth = maxWidth * 0.53f
+            val details: @Composable (Modifier) -> Unit = { modifier ->
+                Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    MockupCaption(subtitle)
+                    date?.let { MockupCaption(it) }
                 }
-                if (onOpen == null) MockupButton(action, action = destination)
-                else MockupPill(action, ScreenColors.purple, Color.White, onClick = onOpen)
-                if (onDelete != null) DeleteContestItemButton("Удалить задачу $title", onDelete)
+            }
+            val actions: @Composable () -> Unit = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    status?.let {
+                        when (it) {
+                            "Завершилось",
+                            "Не решалась" ->
+                                MockupPill(it, ScreenColors.navigation, ScreenColors.muted)
+                            "Проверяется" ->
+                                MockupPill(it, ScreenColors.peach, ScreenColors.pendingText)
+                            else -> VerdictMockup(it, it != "Неверный ответ" && it != "Ошибка")
+                        }
+                    }
+                    if (onOpen == null) MockupButton(action, action = destination)
+                    else MockupPill(action, ScreenColors.purple, Color.White, onClick = onOpen)
+                    if (onDelete != null) DeleteContestItemButton("Удалить задачу $title", onDelete)
+                }
+            }
+            if (compact) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (badge != null)
+                            ContestBadge(badge, Modifier.size(44.dp), markSize = 32.dp)
+                        details(Modifier.weight(1f))
+                    }
+                    actions()
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (badge != null) ContestBadge(badge)
+                    details(Modifier.weight(1f))
+                    Box(Modifier.widthIn(max = actionsWidth)) { actions() }
+                }
             }
         }
     }
@@ -489,9 +514,8 @@ internal fun MySolutionsContent(
     error: String? = null,
     onRetry: () -> Unit = {},
     onLoadMore: (() -> Unit)? = null,
-    onOpenSettings: (() -> Unit)? = null,
 ) {
-    ScreenMockup(solutions = true, onOpenSettings = onOpenSettings) {
+    ScreenMockup(solutions = true) {
         MockupTitle("Мои решения")
         MockupCaption("История отправленных решений по всем соревнованиям")
         var competition by rememberSaveable { mutableStateOf<String?>(null) }

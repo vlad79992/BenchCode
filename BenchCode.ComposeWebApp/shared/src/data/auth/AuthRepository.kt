@@ -2,6 +2,7 @@ package org.codebench.composewebapp.data.auth
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.get
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -64,6 +65,19 @@ internal class AuthRepository(
             throw AuthFailure(message)
         }
         saveSession(json.decodeFromString(response.bodyAsText()))
+    }
+
+    suspend fun currentUser(): UserProfile {
+        val token = session?.accessToken ?: error("Войдите в BenchCode заново")
+        suspend fun send(accessToken: String) =
+            client.get("${getBaseUrl()}/auth/users/me") { bearerAuth(accessToken) }
+
+        var response = send(token)
+        if (response.status.value == 401) {
+            refreshAccessToken(token)?.let { response = send(it) }
+        }
+        if (!response.status.isSuccess()) error("Не удалось загрузить профиль.")
+        return json.decodeFromString(response.bodyAsText())
     }
 
     suspend fun profilesByIds(userIds: List<String>): List<UserProfile> {

@@ -7,7 +7,7 @@
     <script type="text/javascript">
         (function () {
             const localDemo = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
-                && location.search === "?demo";
+                && location.search.slice(1).split("&").includes("demo");
             if (localDemo) return;
 
             const counterId = 114913769;
@@ -45,7 +45,8 @@
         })();
     </script>
     <!-- /Yandex.Metrika counter -->
-    <title>ComposeWebApp</title>
+    <title>BenchCode</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link type="text/css" rel="stylesheet" href="styles.css">
 </head>
 <body style="text-align: center; align-content: center">

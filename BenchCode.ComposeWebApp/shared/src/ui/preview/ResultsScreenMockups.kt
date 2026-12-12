@@ -41,13 +41,14 @@ internal fun LeaderboardMockup(fromManagement: Boolean = false) {
 internal fun LeaderboardContent(
     title: String,
     fromManagement: Boolean = false,
+    taskRanking: Boolean = false,
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ScreenMockup(onBack = onBack) {
         MockupTitle("Таблица лидеров", "Мои соревнования / $title")
         androidx.compose.material3.TextButton(onClick = onBack) {
-            Text(if (fromManagement) "К управлению" else "К задачам")
+            Text(if (taskRanking) "К задаче" else if (fromManagement) "К управлению" else "К задачам")
         }
         content()
     }
@@ -123,7 +124,7 @@ internal fun ProfileScreen(
     name: String,
     email: String? = null,
     onBack: (() -> Unit)? = null,
-    onSignOut: () -> Unit,
+    onSignOut: (() -> Unit)?,
     signingOut: Boolean = false,
     error: String? = null,
 ) {
@@ -142,11 +143,12 @@ internal fun ProfileScreen(
             }
             HorizontalDivider(color = ScreenColors.border)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            androidx.compose.material3.TextButton(onClick = onSignOut, enabled = !signingOut) {
-                Image(painterResource(Res.drawable.mockup_logout), null, Modifier.size(24.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Выйти из аккаунта", color = ScreenColors.negativeText)
-            }
+            if (onSignOut != null)
+                androidx.compose.material3.TextButton(onClick = onSignOut, enabled = !signingOut) {
+                    Image(painterResource(Res.drawable.mockup_logout), null, Modifier.size(24.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Выйти из аккаунта", color = ScreenColors.negativeText)
+                }
         }
     }
 }
@@ -154,7 +156,7 @@ internal fun ProfileScreen(
 @Composable
 internal fun MiniProfileMockup() {
     val navigate = LocalMockupAction.current
-    ProfileScreen("Имя Фамилия", "user@mail.ru", onSignOut = { navigate("home") })
+    ProfileScreen("Александра Смирнова", "alexandra@example.test", onSignOut = { navigate("home") })
 }
 
 @PreviewScreenSizes @Composable private fun LeaderboardPreview() = LeaderboardMockup()

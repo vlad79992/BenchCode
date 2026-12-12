@@ -31,6 +31,7 @@ internal data class TaskSummary(
     val orderNo: Int = 0,
     val allowedLanguages: List<Int> = listOf(0, 1, 2),
     val publicTestsCount: Int = 0,
+    val isArchived: Boolean = false,
 )
 
 @Serializable
@@ -65,6 +66,8 @@ internal data class Submission(
     val code: String? = null,
     val competitionId: String? = null,
     val taskId: String? = null,
+    val taskName: String? = null,
+    val competitionName: String? = null,
 )
 
 @Serializable
@@ -87,6 +90,7 @@ internal data class LeaderboardTask(
     val taskId: String,
     val orderNo: Int,
     val name: String,
+    val totalTests: Int? = null,
 )
 
 @Serializable
@@ -97,6 +101,7 @@ internal data class LeaderboardSubmission(
     val verdict: Int? = null,
     val timeMilliseconds: Double? = null,
     val memoryBytes: Long? = null,
+    val passedTests: Int? = null,
 )
 
 @Serializable internal data class SubmissionTestResult(val verdict: Int)
@@ -146,6 +151,7 @@ private data class CreateTaskApiRequest(
     val description: String,
     val timeLimitMs: Int,
     val memoryLimitMb: Int,
+    val allowedLanguages: List<Int>,
 )
 
 @Serializable
@@ -165,6 +171,7 @@ private data class TaskApiResponse(
     val timeLimitMs: Int,
     val memoryLimitMb: Int,
     val isArchived: Boolean,
+    val allowedLanguages: List<Int> = listOf(0, 1, 2),
 )
 
 @Serializable
@@ -195,6 +202,7 @@ private data class UpdateTaskApiRequest(
     val orderNo: Int,
     val timeLimitMs: Int,
     val memoryLimitMb: Int,
+    val allowedLanguages: List<Int>,
 )
 
 @Serializable
@@ -303,6 +311,7 @@ internal class CompetitionRepository(
                         description = task.statementMarkdown,
                         timeLimitMs = task.timeLimitMs,
                         memoryLimitMb = task.memoryLimitMb,
+                        allowedLanguages = task.allowedLanguages,
                     )
                 ),
             )
@@ -329,7 +338,7 @@ internal class CompetitionRepository(
             name = created.name,
             status = taskStatus(created.isArchived),
             orderNo = created.orderNo,
-            allowedLanguages = listOf(0, 1, 2),
+            allowedLanguages = task.allowedLanguages,
             publicTestsCount = task.tests.count(CreateTestRequest::isPublic),
         )
     }
@@ -361,7 +370,7 @@ internal class CompetitionRepository(
             statementMarkdown = task.description.orEmpty(),
             timeLimitMs = task.timeLimitMs,
             memoryLimitMb = task.memoryLimitMb,
-            allowedLanguages = listOf(0, 1, 2),
+            allowedLanguages = task.allowedLanguages,
             tests = tests.map { CreateTestRequest(it.orderNo, it.isPublic, it.input, it.expected) },
         )
     }
@@ -372,7 +381,8 @@ internal class CompetitionRepository(
             originalTask.name != draft.name ||
                 originalTask.description.orEmpty() != draft.statementMarkdown ||
                 originalTask.timeLimitMs != draft.timeLimitMs ||
-                originalTask.memoryLimitMb != draft.memoryLimitMb
+                originalTask.memoryLimitMb != draft.memoryLimitMb ||
+                originalTask.allowedLanguages != draft.allowedLanguages
 
         var currentTaskId = originalTask.id
         if (taskChanged) {
@@ -386,6 +396,7 @@ internal class CompetitionRepository(
                             orderNo = originalTask.orderNo,
                             timeLimitMs = draft.timeLimitMs,
                             memoryLimitMb = draft.memoryLimitMb,
+                            allowedLanguages = draft.allowedLanguages,
                         )
                     ),
                     HttpMethod.Patch,
@@ -453,7 +464,7 @@ internal class CompetitionRepository(
             statementMarkdown = task.description.orEmpty(),
             timeLimitMs = task.timeLimitMs,
             memoryLimitMb = task.memoryLimitMb,
-            allowedLanguages = listOf(0, 1, 2),
+            allowedLanguages = task.allowedLanguages,
             publicTests =
                 tests.filter(TestApiResponse::isPublic).map {
                     PublicExample(inputText = it.input, expectedOutputText = it.expected)
@@ -509,7 +520,18 @@ internal class CompetitionRepository(
         )
     }
 
-    suspend fun mySubmissions(page: Int): List<Submission> = request("/me/submissions?page=$page")
+    suspend fun mySubmissions(page: Int, taskId: String? = null): List<Submission> {
+        val taskFilter = taskId?.let { "&taskId=${it.encodeURLQueryComponent()}" }.orEmpty()
+        return request("/me/submissions?page=$page$taskFilter")
+    }
+
+    suspend fun latestTaskSolution(taskId: String): Submission? {
+        val latest = mySubmissions(page = 1, taskId = taskId).firstOrNull() ?: return null
+        return request<SubmissionDetailsApiResponse>(
+                "/submissions/${latest.id.encodeURLPathPart()}"
+            )
+            .toSubmission()
+    }
 
     suspend fun myTaskSubmissions(
         taskId: String,
@@ -617,6 +639,8 @@ private fun TaskApiResponse.toSummary() =
         name = name,
         status = taskStatus(isArchived),
         orderNo = orderNo,
+        isArchived = isArchived,
+        allowedLanguages = allowedLanguages,
     )
 
 private fun taskStatus(isArchived: Boolean) = if (isArchived) "В архиве" else "Доступна"
