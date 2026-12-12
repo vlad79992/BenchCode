@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -21,12 +23,12 @@ import org.jetbrains.compose.resources.painterResource
 internal fun AppTopBar(
     solutions: Boolean,
     homeMode: Boolean?,
-    onOpenSettings: (() -> Unit)?,
     onBack: (() -> Unit)?,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = maxWidth < 640.dp
         var profileExpanded by remember { mutableStateOf(false) }
+        val profile = LocalAccountMenu.current
         Column {
             Row(
                 Modifier.fillMaxWidth()
@@ -91,29 +93,24 @@ internal fun AppTopBar(
                         }
                     }
                 }
-                Row(
-                    Modifier.clickable(role = Role.Button, onClickLabel = "Открыть профиль") {
-                        profileExpanded = !profileExpanded
-                    },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ProfileBadge()
-                    Image(
-                        painterResource(Res.drawable.mockup_account_arrow),
-                        null,
-                        Modifier.size(20.dp),
-                    )
+                Box {
+                    Row(
+                        Modifier.semantics { contentDescription = "Меню аккаунта" }
+                            .clickable(role = Role.Button, onClickLabel = "Открыть меню аккаунта") {
+                                profileExpanded = true
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ProfileBadge(profile.name)
+                        Image(
+                            painterResource(Res.drawable.mockup_account_arrow),
+                            null,
+                            Modifier.size(20.dp),
+                        )
+                    }
+                    ProfileMenu(profileExpanded, onClose = { profileExpanded = false })
                 }
-            }
-            if (profileExpanded) {
-                ProfileMenu(
-                    modifier =
-                        Modifier.align(Alignment.End)
-                            .padding(end = if (compact) 12.dp else 24.dp, bottom = 8.dp),
-                    onOpenSettings = onOpenSettings,
-                    onClose = { profileExpanded = false },
-                )
             }
             if (compact && homeMode != null) {
                 Box(
@@ -128,46 +125,42 @@ internal fun AppTopBar(
 }
 
 @Composable
-private fun ProfileMenu(
-    modifier: Modifier,
-    onOpenSettings: (() -> Unit)?,
-    onClose: () -> Unit,
-) {
-    val navigate = LocalMockupAction.current
-    Surface(
-        modifier = modifier.widthIn(max = 260.dp).fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = ScreenColors.card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, ScreenColors.border),
+private fun ProfileMenu(expanded: Boolean, onClose: () -> Unit) {
+    val profile = LocalAccountMenu.current
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onClose,
+        modifier = Modifier.widthIn(min = 220.dp, max = 272.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column {
-            if (onOpenSettings == null) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("Имя Фамилия", fontWeight = FontWeight.Bold)
-                    MockupCaption("user@mail.ru")
-                }
-                HorizontalDivider()
-            }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text(profile.name ?: "Аккаунт BenchCode", fontWeight = FontWeight.Bold)
+            profile.email?.let { MockupCaption(it) }
+            profile.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+        profile.onSignOut?.let { signOut ->
+            HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("Мои решения") },
-                onClick = {
-                    onClose()
-                    navigate("solutions")
-                },
-            )
-            DropdownMenuItem(
-                text = { Text("Профиль") },
-                onClick = {
-                    onClose()
-                    if (onOpenSettings == null) navigate("profile") else onOpenSettings()
-                },
+                text = { Text("Выйти из аккаунта", color = ScreenColors.negativeText) },
+                enabled = !profile.signingOut,
+                onClick = signOut,
             )
         }
     }
 }
 
+internal data class AccountMenuState(
+    val name: String? = null,
+    val email: String? = null,
+    val onSignOut: (() -> Unit)? = null,
+    val signingOut: Boolean = false,
+    val error: String? = null,
+)
+
+internal val LocalAccountMenu = staticCompositionLocalOf { AccountMenuState() }
+
 @Preview(name = "Шапка BenchCode", widthDp = 960, heightDp = 240, showBackground = true)
 @Composable
 private fun AppTopBarPreview() {
-    MockupTheme { AppTopBar(false, false, null, null) }
+    MockupTheme { AppTopBar(false, false, null) }
 }

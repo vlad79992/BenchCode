@@ -1,7 +1,5 @@
 package org.codebench.composewebapp.di
 
-import io.ktor.client.HttpClient
-
 import org.codebench.composewebapp.data.auth.AuthRepository
 import org.codebench.composewebapp.data.competition.CompetitionRepository
 import org.codebench.composewebapp.data.settings.UserPreferencesRepository
@@ -60,7 +58,7 @@ val appModule = module {
 
     navigation<AppRoute.MySolutions> {
         val backstack = LocalNavBackStack.current
-        AllSubmissionsScreen(onOpenSettings = { backstack.add(AppRoute.Settings) }) {
+        AllSubmissionsScreen {
             backstack.removeAt(backstack.lastIndex)
         }
     }

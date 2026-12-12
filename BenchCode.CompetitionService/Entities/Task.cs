@@ -30,6 +30,13 @@ public class Task
     public int TimeLimitMs { get; set; } = 1000;
     public int MemoryLimitMb { get; set; } = 256;
 
+    public int[] AllowedLanguages { get; set; } = [0, 1, 2];
+
+    public static bool ValidLanguages(int[] languages) =>
+        languages.Length > 0 && languages.All(language =>
+            (Language)language is Language.Cpp or Language.CSharp or Language.Java) &&
+        languages.Distinct().Count() == languages.Length;
+
     public bool IsArchived { get; set; }
 
 

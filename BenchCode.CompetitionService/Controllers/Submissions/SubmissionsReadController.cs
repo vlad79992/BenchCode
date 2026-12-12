@@ -12,6 +12,44 @@ namespace BenchCode.CompetitionService.Controllers.Submissions;
 [Route("internal")]
 public sealed class SubmissionsReadController(CompetitionDbContext db) : ControllerBase
 {
+    [HttpGet("me/submissions")]
+    public async Task<ActionResult<IReadOnlyList<MySubmissionListItem>>> GetMySubmissions(
+        [FromHeader(Name = InternalRequestHeaders.UserId)] string? userId,
+        CancellationToken cancellationToken,
+        [FromQuery] int page = 1,
+        [FromQuery] Guid? taskId = null)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return Unauthorized();
+
+        const int pageSize = 20;
+        if (page < 1 || page > int.MaxValue / pageSize)
+            return BadRequest("Invalid page.");
+
+        var submissions = db.Submissions.AsNoTracking().Where(submission => submission.UserId == userId);
+        if (taskId is { } selectedTaskId)
+            submissions = submissions.Where(submission => submission.TaskId == selectedTaskId);
+
+        var result = await submissions
+            .OrderByDescending(submission => submission.SubmittedAt)
+            .ThenByDescending(submission => submission.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(submission => new MySubmissionListItem(
+                submission.Id,
+                submission.CompetitionId,
+                submission.TaskId,
+                submission.Task!.Name,
+                submission.Task.CompetitionVersion!.Name,
+                submission.Language,
+                submission.SubmittedAt,
+                submission.Status,
+                submission.Verdict))
+            .ToListAsync(cancellationToken);
+
+        return Ok(result);
+    }
+
     [HttpGet("tasks/{taskId}/submissions")]
     public async Task<ActionResult<IReadOnlyList<SubmissionListItem>>> GetTaskSubmissions(
         [FromRoute] Guid taskId,
@@ -249,6 +287,17 @@ public sealed class SubmissionsReadController(CompetitionDbContext db) : Control
                access.IsSubmitterParticipant &&
                !access.SubmitterIsHidden;
     }
+
+    public sealed record MySubmissionListItem(
+        Guid Id,
+        string CompetitionId,
+        Guid TaskId,
+        string TaskName,
+        string CompetitionName,
+        Language Language,
+        DateTimeOffset SubmittedAt,
+        SubmissionStatus Status,
+        Verdict? Verdict);
 
     public sealed record SubmissionListItem(
         Guid Id,

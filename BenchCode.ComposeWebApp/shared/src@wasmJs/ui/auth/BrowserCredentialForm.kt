@@ -124,6 +124,7 @@ private fun Color.cssHex(): String = "#" + (toArgb() and 0xffffff).toString(16).
                 background: transparent;
             }
             .benchcode-credentials .password-input { padding-right: 50px; }
+            .benchcode-credentials input::-ms-reveal { display: none; }
             .benchcode-credentials input[aria-invalid="true"] { border-color: var(--auth-error); }
             .benchcode-credentials :focus-visible { outline: 2px solid var(--auth-primary); }
             .benchcode-credentials .help {

@@ -56,6 +56,7 @@ public sealed class TasksReadController(CompetitionDbContext db) : ControllerBas
                 task.Description,
                 task.TimeLimitMs,
                 task.MemoryLimitMb,
+                task.AllowedLanguages,
                 task.IsArchived))
             .ToListAsync(cancellationToken);
 
@@ -81,6 +82,7 @@ public sealed class TasksReadController(CompetitionDbContext db) : ControllerBas
                 item.Description,
                 item.TimeLimitMs,
                 item.MemoryLimitMb,
+                item.AllowedLanguages,
                 item.IsArchived,
                 CompetitionId = item.CompetitionVersion!.CompetitionId,
                 Version = item.CompetitionVersion.VersionNumber,
@@ -105,6 +107,7 @@ public sealed class TasksReadController(CompetitionDbContext db) : ControllerBas
             task.Description,
             task.TimeLimitMs,
             task.MemoryLimitMb,
+            task.AllowedLanguages,
             task.IsArchived));
     }
 
@@ -117,5 +120,6 @@ public sealed class TasksReadController(CompetitionDbContext db) : ControllerBas
         string? Description,
         int TimeLimitMs,
         int MemoryLimitMb,
+        int[] AllowedLanguages,
         bool IsArchived);
 }

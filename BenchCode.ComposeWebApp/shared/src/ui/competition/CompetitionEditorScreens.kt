@@ -234,9 +234,7 @@ internal fun TaskEditorScreen(
     var memory by rememberSaveable {
         mutableStateOf((initial?.memoryMb ?: competition?.memoryMb ?: 256).toString())
     }
-    val languages = remember {
-        mutableStateListOf<Int>().apply { addAll(initial?.languages ?: listOf(0)) }
-    }
+    var languages by remember { mutableStateOf(initial?.languages ?: listOf(0, 1, 2)) }
     val publicTests = remember {
         mutableStateListOf<TestDraft>().apply { addAll(initial?.publicTests.orEmpty()) }
     }
@@ -275,10 +273,13 @@ internal fun TaskEditorScreen(
                 EditorLimits(time, memory, { time = it }, { memory = it })
                 MockupHeading("Разрешённые языки")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (0..4).forEach { language ->
+                    for (language in listOf(0, 1, 2)) {
                         FilterChip(
                             selected = language in languages,
-                            onClick = { if (!languages.remove(language)) languages.add(language) },
+                            onClick = {
+                                languages = if (language in languages) languages - language
+                                else (languages + language).sorted()
+                            },
                             label = { Text(languageName(language)) },
                         )
                     }
@@ -311,7 +312,7 @@ internal fun TaskEditorScreen(
                                     statement,
                                     timeMs,
                                     memoryMb,
-                                    languages.sorted(),
+                                    languages,
                                     publicTests.toList(),
                                     hiddenTests.toList(),
                                 )

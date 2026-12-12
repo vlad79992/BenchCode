@@ -14,9 +14,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.Dp
@@ -30,6 +33,7 @@ import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.auth_benchcube
 import org.codebench.composewebapp.resources.jetbrains_mono_regular
+import org.codebench.composewebapp.resources.mockup_create_star
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskState
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskViewModel
 import org.codebench.composewebapp.ui.navigation.LocalGoalReached
@@ -47,6 +51,16 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
     var showSubmissions by rememberSaveable { mutableStateOf(false) }
+    var showLeaderboard by rememberSaveable { mutableStateOf(false) }
+    if (showLeaderboard) {
+        CompetitionLeaderboardScreen(
+            route.competitionId,
+            state.task?.name.orEmpty(),
+            fromManagement = false,
+            taskId = route.taskId,
+        ) { showLeaderboard = false }
+        return
+    }
     if (showSubmissions) {
         LaunchedEffect(viewModel, state.task) {
             if (state.task != null && state.submissions == null && !state.busy) {
@@ -100,6 +114,11 @@ internal fun TaskScreen(route: AppRoute.TaskDetails) {
                 while (backstack.lastIndex > home) backstack.removeAt(backstack.lastIndex)
             }
         },
+        onNext =
+            state.nextTaskId?.let { taskId ->
+                { backstack[backstack.lastIndex] = route.copy(taskId = taskId) }
+            },
+        onLeaderboard = { showLeaderboard = true }.takeUnless { route.isOwner },
         onSubmissions = {
             viewModel.loadSubmissions(reset = true)
             showSubmissions = true
@@ -120,6 +139,8 @@ private fun TaskContent(
     onTest: (() -> Unit)? = null,
     onLogo: (() -> Unit)? = null,
     onSubmissions: (() -> Unit)? = null,
+    onLeaderboard: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null,
 ) {
     TaskScreenTheme {
         CompetitionPage(null, "К задачам", onBack, onLogo) { mobileEditorHeight ->
@@ -138,9 +159,18 @@ private fun TaskContent(
                                 style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.Bold,
                             )
-                            if (onSubmissions != null) {
-                                OutlinedButton(onClick = onSubmissions, enabled = !state.busy) {
-                                    Text("Мои решения")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (onLeaderboard != null) {
+                                    FilledTonalButton(onClick = onLeaderboard) {
+                                        Icon(painterResource(Res.drawable.mockup_create_star), null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Таблица лидеров")
+                                    }
+                                }
+                                if (onSubmissions != null) {
+                                    OutlinedButton(onClick = onSubmissions, enabled = !state.busy) {
+                                        Text("Мои решения")
+                                    }
                                 }
                             }
                         }
@@ -163,6 +193,7 @@ private fun TaskContent(
                                 onSubmit,
                                 onRefresh,
                                 onTest,
+                                onNext,
                                 null,
                                 Modifier.weight(2.1f).fillMaxHeight(),
                             )
@@ -180,6 +211,7 @@ private fun TaskContent(
                                 onSubmit,
                                 onRefresh,
                                 onTest,
+                                onNext,
                                 mobileEditorHeight,
                                 Modifier.fillMaxWidth(),
                             )
@@ -343,6 +375,7 @@ private fun TaskEditor(
     onSubmit: () -> Unit,
     onRefresh: () -> Unit,
     onTest: (() -> Unit)?,
+    onNext: (() -> Unit)?,
     editorHeight: Dp?,
     modifier: Modifier,
 ) {
@@ -417,7 +450,7 @@ private fun TaskEditor(
                         }
                     }
                 }
-                TaskEditorToolbar(onUndo, state.canUndo, openFile, onSubmit, canSubmit)
+                TaskEditorToolbar(onUndo, state.canUndo, openFile)
             }
             val result = state.publicResult ?: state.result
             val overlap = if (result != null && result.status != 0) (-8).dp else 12.dp
@@ -449,7 +482,7 @@ private fun TaskEditor(
                             else Modifier
                         Box(resultSize) {
                             if (state.publicResult != null) PublicTestResult(result)
-                            else VerificationResult(result, onBack)
+                            else VerificationResult(result, onBack, onNext)
                         }
                     }
                 }
@@ -488,10 +521,39 @@ internal fun SolutionCodeField(
     label: String = "Код решения",
     readOnly: Boolean = false,
 ) {
+    var editorValue by remember(language) { mutableStateOf(TextFieldValue(code)) }
+    val value =
+        if (editorValue.text == code) editorValue
+        else TextFieldValue(code, TextRange(editorValue.selection.end.coerceIn(0, code.length)))
+    SideEffect { if (editorValue != value) editorValue = value }
     OutlinedTextField(
-        value = code,
-        onValueChange = onEdit,
-        modifier = modifier,
+        value = value,
+        onValueChange = {
+            editorValue = it
+            if (it.text != code) onEdit(it.text)
+        },
+        modifier =
+            modifier.onPreviewKeyEvent { event ->
+                if (
+                    readOnly ||
+                        event.key != Key.Tab ||
+                        event.type != KeyEventType.KeyDown ||
+                        event.isShiftPressed ||
+                        event.isAltPressed ||
+                        event.isCtrlPressed ||
+                        event.isMetaPressed
+                ) {
+                    false
+                } else {
+                    val current = editorValue
+                    val start = current.selection.min
+                    val end = current.selection.max
+                    val updated = current.text.replaceRange(start, end, "\t")
+                    editorValue = TextFieldValue(updated, TextRange(start + 1))
+                    onEdit(updated)
+                    true
+                }
+            },
         colors =
             OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -574,7 +636,7 @@ private fun PublicTestResult(result: Submission) {
 }
 
 @Composable
-private fun VerificationResult(result: Submission, onBack: () -> Unit) {
+private fun VerificationResult(result: Submission, onBack: () -> Unit, onNext: (() -> Unit)?) {
     val accepted = result.status == 1 && result.verdict == 0
     val metrics = buildList {
         if (result.testResults.isNotEmpty()) {
@@ -632,9 +694,13 @@ private fun VerificationResult(result: Submission, onBack: () -> Unit) {
             result.compilerOutput
                 ?.takeIf { it.isNotBlank() }
                 ?.let { Text(it, fontFamily = FontFamily.Monospace) }
-            if (!accepted) {
-                FilledTonalButton(onClick = onBack, modifier = Modifier.align(Alignment.End)) {
-                    Text("К задачам")
+            if (!accepted || onNext != null) {
+                FlowRow(
+                    Modifier.align(Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!accepted) FilledTonalButton(onClick = onBack) { Text("К задачам") }
+                    if (onNext != null) Button(onClick = onNext) { Text("Следующая задача") }
                 }
             }
         }
@@ -710,10 +776,12 @@ internal fun TaskDemoScreen(
     totalTests: Int? = null,
     onSubmitted: (Submission) -> Unit = {},
     initialResult: Submission? = null,
+    onNext: (() -> Unit)? = null,
 ) {
+    var showLeaderboard by rememberSaveable { mutableStateOf(false) }
     var state by
         remember(title, details) {
-            mutableStateOf(
+            val initial =
                 if (details == null) taskPreviewState(result = initialResult, title = title)
                 else
                     TaskState(
@@ -721,9 +789,19 @@ internal fun TaskDemoScreen(
                         language = details.allowedLanguages.firstOrNull(),
                         code = details.allowedLanguages.firstOrNull()?.let(::starterCode).orEmpty(),
                     )
+            val languages = initial.task?.allowedLanguages.orEmpty()
+            val latest = submissions.firstOrNull { it.language in languages && it.code != null }
+            mutableStateOf(
+                if (latest == null) initial
+                else initial.copy(language = latest.language, code = latest.code.orEmpty())
             )
         }
-    val drafts = remember(title) { mutableMapOf<Int, String>() }
+    val drafts =
+        remember(title) {
+            mutableMapOf<Int, String>().apply {
+                state.language?.let { put(it, state.code) }
+            }
+        }
     val undo = remember(title) { mutableMapOf<Int, ArrayDeque<String>>() }
     var showHistory by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Submission?>(null) }
@@ -771,6 +849,10 @@ internal fun TaskDemoScreen(
         )
         return
     }
+    if (showLeaderboard) {
+        TaskLeaderboardDemo(title) { showLeaderboard = false }
+        return
+    }
     TaskContent(
         state,
         onBack,
@@ -813,11 +895,14 @@ internal fun TaskDemoScreen(
         {},
         onTest = {
             if (!state.busy && state.code.isNotBlank()) {
-                state = state.copy(busy = true, publicResult = Submission("public-check", status = 0))
+                state =
+                    state.copy(busy = true, publicResult = Submission("public-check", status = 0))
             }
         },
         onLogo = onHome,
+        onNext = onNext,
         onSubmissions = { showHistory = true },
+        onLeaderboard = { showLeaderboard = true },
     )
 }
 

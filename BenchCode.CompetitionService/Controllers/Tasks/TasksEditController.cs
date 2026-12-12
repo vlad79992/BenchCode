@@ -26,7 +26,7 @@ public sealed class TasksEditController(CompetitionDbContext db) : ControllerBas
 
         if (request.Name is null && request.Description is null &&
             request.OrderNo is null && request.TimeLimitMs is null &&
-            request.MemoryLimitMb is null && request.IsArchived is null)
+            request.AllowedLanguages is null && request.MemoryLimitMb is null && request.IsArchived is null)
         {
             return BadRequest("At least one task field must be provided.");
         }
@@ -61,6 +61,9 @@ public sealed class TasksEditController(CompetitionDbContext db) : ControllerBas
         if (currentVersion.Tasks.Any(item => item.Id != taskId && item.OrderNo == newOrderNo))
             return Conflict("Another task already uses this order number.");
 
+        if (request.AllowedLanguages is not null && !CompetitionTask.ValidLanguages(request.AllowedLanguages))
+            return BadRequest("Select one or more distinct supported languages.");
+
         var versionClone = CompetitionVersionCloner.Clone(
             currentVersion,
             competition.Version + 1);
@@ -79,6 +82,8 @@ public sealed class TasksEditController(CompetitionDbContext db) : ControllerBas
             updatedTask.TimeLimitMs = request.TimeLimitMs.Value;
         if (request.MemoryLimitMb is not null)
             updatedTask.MemoryLimitMb = request.MemoryLimitMb.Value;
+        if (request.AllowedLanguages is not null)
+            updatedTask.AllowedLanguages = request.AllowedLanguages;
         if (request.IsArchived is not null)
             updatedTask.IsArchived = request.IsArchived.Value;
 
@@ -177,6 +182,7 @@ public sealed class TasksEditController(CompetitionDbContext db) : ControllerBas
             task.Description,
             task.TimeLimitMs,
             task.MemoryLimitMb,
+            task.AllowedLanguages,
             task.IsArchived);
 
     private sealed record TaskLocation(
@@ -190,7 +196,8 @@ public sealed class TasksEditController(CompetitionDbContext db) : ControllerBas
         [Range(0, int.MaxValue)] int? OrderNo = null,
         [Range(1, int.MaxValue)] int? TimeLimitMs = null,
         [Range(1, int.MaxValue)] int? MemoryLimitMb = null,
-        bool? IsArchived = null);
+        bool? IsArchived = null,
+        int[]? AllowedLanguages = null);
 
     public sealed record TaskEditResponse(
         Guid Id,
@@ -201,6 +208,7 @@ public sealed class TasksEditController(CompetitionDbContext db) : ControllerBas
         string? Description,
         int TimeLimitMs,
         int MemoryLimitMb,
+        int[] AllowedLanguages,
         bool IsArchived);
 
     public sealed record CompetitionVersionChangedResponse(

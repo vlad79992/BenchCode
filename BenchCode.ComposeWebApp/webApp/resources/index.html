@@ -7,7 +7,7 @@
     <script type="text/javascript">
         (function () {
             const localDemo = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
-                && location.search === "?demo";
+                && location.search.slice(1).split("&").includes("demo");
             if (localDemo) return;
 
             const counterId = 114913769;

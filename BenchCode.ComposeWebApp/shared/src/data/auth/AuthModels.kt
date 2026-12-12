@@ -23,6 +23,7 @@ internal data class UserProfile(
     val id: String,
     val firstName: String? = null,
     val lastName: String? = null,
+    val email: String? = null,
 ) {
     fun displayName(): String =
         listOfNotNull(firstName?.trim(), lastName?.trim())

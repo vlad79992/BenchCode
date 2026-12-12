@@ -254,6 +254,10 @@ namespace BenchCode.CompetitionService.Migrations
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean");
 
+                    b.PrimitiveCollection<int[]>("AllowedLanguages")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
+
                     b.Property<int>("MemoryLimitMb")
                         .HasColumnType("integer");
 

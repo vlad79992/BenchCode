@@ -47,6 +47,38 @@ internal fun LoginScreen(initialEmail: String? = null) {
 }
 
 @Composable
+internal fun LoginPreviewContent(onContinue: () -> Unit, onRegister: () -> Unit) {
+    DemoAuthForm { state, edit -> LoginContent(state, edit, onContinue, onRegister) }
+}
+
+@Composable
+internal fun RegistrationPreviewContent(
+    onContinue: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    DemoAuthForm { state, edit ->
+        RegistrationContent(state, edit, { onContinue(state[AuthField.Email]) }, onBack)
+    }
+}
+
+@Composable
+internal fun RegistrationPasswordPreviewContent(
+    email: String,
+    onContinue: () -> Unit,
+    onBack: () -> Unit,
+) {
+    DemoAuthForm { state, edit ->
+        RegistrationPasswordContent(email, state, edit, onContinue, onBack, onBack)
+    }
+}
+
+@Composable
+private fun DemoAuthForm(content: @Composable (AuthState, (AuthField, String) -> Unit) -> Unit) {
+    var state by remember { mutableStateOf(AuthState()) }
+    content(state) { field, value -> state = state.copy(fields = state.fields + (field to value)) }
+}
+
+@Composable
 private fun LoginContent(
     state: AuthState,
     onEdit: (AuthField, String) -> Unit,

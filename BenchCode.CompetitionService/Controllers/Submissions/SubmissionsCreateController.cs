@@ -38,6 +38,7 @@ public sealed class SubmissionsCreateController(
         var task = await db.Tasks.AsNoTracking()
             .Where(item => item.Id == taskId)
             .Select(item => new TaskLocation(
+                item.AllowedLanguages,
                 item.IsArchived,
                 item.CompetitionVersion!.CompetitionId,
                 item.CompetitionVersion.VersionNumber,
@@ -55,6 +56,9 @@ public sealed class SubmissionsCreateController(
         var isOwner = task.CreatorId == userId;
         if (!isOwner && !task.IsParticipant)
             return NotFound();
+
+        if (!task.AllowedLanguages.Contains((int)language))
+            return BadRequest("Language is not allowed for this task.");
 
         var now = DateTimeOffset.UtcNow;
         if (task.StartTime is not null && now < task.StartTime.Value)
@@ -189,6 +193,7 @@ public sealed class SubmissionsCreateController(
     }
 
     private sealed record TaskLocation(
+        int[] AllowedLanguages,
         bool IsArchived,
         string CompetitionId,
         int VersionNumber,
