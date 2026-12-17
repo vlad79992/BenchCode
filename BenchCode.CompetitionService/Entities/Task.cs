@@ -34,7 +34,7 @@ public class Task
 
     public static bool ValidLanguages(int[] languages) =>
         languages.Length > 0 && languages.All(language =>
-            (Language)language is Language.Cpp or Language.CSharp or Language.Java) &&
+            (Language)language is Language.Cpp or Language.CSharp or Language.Java or Language.Python) &&
         languages.Distinct().Count() == languages.Length;
 
     public bool IsArchived { get; set; }

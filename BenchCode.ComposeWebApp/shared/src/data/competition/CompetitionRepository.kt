@@ -23,6 +23,8 @@ internal data class CompetitionSummary(
     @SerialName("versionCreatedAt") val createdAt: String? = null,
 )
 
+internal const val PythonLanguageId = 3
+
 @Serializable
 internal data class TaskSummary(
     val id: String,
@@ -32,6 +34,7 @@ internal data class TaskSummary(
     val allowedLanguages: List<Int> = listOf(0, 1, 2),
     val publicTestsCount: Int = 0,
     val isArchived: Boolean = false,
+    val isSolved: Boolean = false,
 )
 
 @Serializable
@@ -172,6 +175,7 @@ private data class TaskApiResponse(
     val memoryLimitMb: Int,
     val isArchived: Boolean,
     val allowedLanguages: List<Int> = listOf(0, 1, 2),
+    val isSolved: Boolean = false,
 )
 
 @Serializable
@@ -637,9 +641,10 @@ private fun TaskApiResponse.toSummary() =
     TaskSummary(
         id = id,
         name = name,
-        status = taskStatus(isArchived),
+        status = if (isSolved && !isArchived) "Зачтено" else taskStatus(isArchived),
         orderNo = orderNo,
         isArchived = isArchived,
+        isSolved = isSolved,
         allowedLanguages = allowedLanguages,
     )
 
@@ -681,6 +686,6 @@ private fun Int.toBackendLanguage(): String =
         0 -> "Cpp"
         1 -> "CSharp"
         2 -> "Java"
-        4 -> "Python"
+        PythonLanguageId -> "Python"
         else -> error("Этот язык программирования не поддерживается backend")
     }

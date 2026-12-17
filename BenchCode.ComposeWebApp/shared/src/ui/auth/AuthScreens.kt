@@ -128,6 +128,7 @@ internal fun RegistrationScreen() {
     val viewModel = koinViewModel<AuthViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
+    LaunchedEffect(viewModel) { viewModel.restoreRegistrationDraft() }
     fun continueRegistration() {
         if (backstack.lastOrNull() == AppRoute.Registration && viewModel.validateProfile()) {
             val current = viewModel.state.value
@@ -140,7 +141,7 @@ internal fun RegistrationScreen() {
             )
         }
     }
-    RegistrationContent(state, viewModel::edit, ::continueRegistration) {
+    RegistrationContent(state, viewModel::editRegistrationProfile, ::continueRegistration) {
         backstack.removeAt(backstack.lastIndex)
     }
 }

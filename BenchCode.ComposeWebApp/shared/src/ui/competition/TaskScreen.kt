@@ -2,11 +2,14 @@ package org.codebench.composewebapp.ui.competition
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,7 +22,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.Dp
@@ -512,6 +514,7 @@ private fun TaskEditor(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SolutionCodeField(
     code: String,
@@ -521,17 +524,49 @@ internal fun SolutionCodeField(
     label: String = "Код решения",
     readOnly: Boolean = false,
 ) {
-    var editorValue by remember(language) { mutableStateOf(TextFieldValue(code)) }
-    val value =
-        if (editorValue.text == code) editorValue
-        else TextFieldValue(code, TextRange(editorValue.selection.end.coerceIn(0, code.length)))
-    SideEffect { if (editorValue != value) editorValue = value }
+    val editor = remember(language) { TextFieldState(code) }
+    val currentOnEdit by rememberUpdatedState(onEdit)
+    var synchronizedCode by remember(editor) { mutableStateOf(code) }
+    LaunchedEffect(editor, code) {
+        if (synchronizedCode != code) {
+            synchronizedCode = code
+            if (editor.text.toString() != code) {
+                editor.edit {
+                    val cursor = selection.end.coerceIn(0, code.length)
+                    replace(0, length, code)
+                    selection = TextRange(cursor)
+                }
+            }
+        }
+    }
+    LaunchedEffect(editor) {
+        snapshotFlow { editor.text.toString() }
+            .collect { edited ->
+                if (synchronizedCode != edited) {
+                    synchronizedCode = edited
+                    currentOnEdit(edited)
+                }
+            }
+    }
+    val autoIndent =
+        remember(language) {
+            InputTransformation {
+                if (changes.changeCount == 1) {
+                    val range = changes.getRange(0)
+                    if (range.length == 1 && asCharSequence()[range.start] == '\n') {
+                        val original = changes.getOriginalRange(0)
+                        val indent =
+                            nextLineIndent(originalText.toString(), original.start, language)
+                        if (indent.isNotEmpty()) {
+                            replace(range.end, range.end, indent)
+                            selection = TextRange(range.end + indent.length)
+                        }
+                    }
+                }
+            }
+        }
     OutlinedTextField(
-        value = value,
-        onValueChange = {
-            editorValue = it
-            if (it.text != code) onEdit(it.text)
-        },
+        state = editor,
         modifier =
             modifier.onPreviewKeyEvent { event ->
                 if (
@@ -543,17 +578,16 @@ internal fun SolutionCodeField(
                         event.isCtrlPressed ||
                         event.isMetaPressed
                 ) {
-                    false
-                } else {
-                    val current = editorValue
-                    val start = current.selection.min
-                    val end = current.selection.max
-                    val updated = current.text.replaceRange(start, end, "\t")
-                    editorValue = TextFieldValue(updated, TextRange(start + 1))
-                    onEdit(updated)
-                    true
+                    return@onPreviewKeyEvent false
                 }
+                editor.edit {
+                    val start = selection.min
+                    replace(start, selection.max, codeIndent)
+                    selection = TextRange(start + codeIndent.length)
+                }
+                true
             },
+        inputTransformation = autoIndent,
         colors =
             OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -567,10 +601,22 @@ internal fun SolutionCodeField(
                 lineHeight = 22.sp,
                 letterSpacing = 0.sp,
             ),
-        visualTransformation = codeHighlighting(language),
+        outputTransformation = codeHighlighting(language),
         label = { Text(label) },
         readOnly = readOnly,
     )
+}
+
+private const val codeIndent = "    "
+
+private fun nextLineIndent(text: String, cursor: Int, language: Int?): String {
+    val lineStart = if (cursor == 0) 0 else text.lastIndexOf('\n', cursor - 1) + 1
+    val currentLine = text.substring(lineStart, cursor)
+    val existingIndent = currentLine.takeWhile { it == ' ' || it == '\t' }
+    val lastCharacter = currentLine.trimEnd().lastOrNull()
+    val opensBlock =
+        if (language == PythonLanguageId) lastCharacter == ':' else lastCharacter == '{'
+    return existingIndent + if (opensBlock) codeIndent else ""
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -712,8 +758,7 @@ internal fun languageName(language: Int): String =
         0 -> "C++"
         1 -> "C#"
         2 -> "Java"
-        3 -> "C"
-        4 -> "Python"
+        PythonLanguageId -> "Python"
         else -> "Язык $language"
     }
 
@@ -926,7 +971,15 @@ private fun taskPreviewState(
                     PublicExample("3 7", "25")
         }
     return TaskState(
-        task = TaskDetails(title, statement, 1000, 256, listOf(0, 1, 2, 3, 4), listOf(example)),
+        task =
+            TaskDetails(
+                title,
+                statement,
+                1000,
+                256,
+                listOf(0, 1, 2, PythonLanguageId),
+                listOf(example),
+            ),
         language = 0,
         code = starterCode(0),
         result = result,

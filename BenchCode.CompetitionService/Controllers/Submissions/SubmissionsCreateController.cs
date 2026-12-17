@@ -32,8 +32,6 @@ public sealed class SubmissionsCreateController(
 
         if (!TryParseLanguage(request.Language, out var language))
             return BadRequest("Language must be Cpp, CSharp, Java, or Python.");
-        if (language == CompetitionLanguage.Python)
-            return BadRequest("Python is not supported by ProgramRunner yet.");
 
         var task = await db.Tasks.AsNoTracking()
             .Where(item => item.Id == taskId)

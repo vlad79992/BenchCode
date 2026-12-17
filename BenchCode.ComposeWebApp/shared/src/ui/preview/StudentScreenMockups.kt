@@ -388,10 +388,12 @@ internal fun ContestMockupRow(
                     status?.let {
                         when (it) {
                             "Завершилось",
-                            "Не решалась" ->
+                            "Не решалась",
+                            "Доступна" ->
                                 MockupPill(it, ScreenColors.navigation, ScreenColors.muted)
                             "Проверяется" ->
                                 MockupPill(it, ScreenColors.peach, ScreenColors.pendingText)
+                            "Зачтено" -> VerdictMockup("✓ $it", true)
                             else -> VerdictMockup(it, it != "Неверный ответ" && it != "Ошибка")
                         }
                     }

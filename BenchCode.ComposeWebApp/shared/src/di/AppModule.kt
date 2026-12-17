@@ -9,6 +9,7 @@ import org.codebench.composewebapp.ui.auth.LoginScreen
 import org.codebench.composewebapp.ui.auth.RegistrationPasswordScreen
 import org.codebench.composewebapp.ui.auth.RegistrationScreen
 import org.codebench.composewebapp.ui.auth.viewmodels.AuthViewModel
+import org.codebench.composewebapp.ui.auth.viewmodels.RegistrationDraft
 import org.codebench.composewebapp.ui.competition.AllSubmissionsScreen
 import org.codebench.composewebapp.ui.competition.CompetitionMainScreen
 import org.codebench.composewebapp.ui.competition.CompetitionSelection
@@ -28,7 +29,8 @@ val appModule = module {
     single { createPlatformHttpClient() }
     single { UserPreferencesRepository(dataStore = get()) }
     single { AuthRepository(get(), get()) }
-    viewModel { AuthViewModel(get()) }
+    single { RegistrationDraft() }
+    viewModel { AuthViewModel(get(), get()) }
     single { CompetitionRepository(get(), get()) }
     viewModel { CompetitionSelectionViewModel(get()) }
     viewModel { (competitionId: String) -> CompetitionMainScreenViewModel(competitionId, get()) }

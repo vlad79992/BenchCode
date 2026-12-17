@@ -9,6 +9,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.codebench.composewebapp.data.competition.CompetitionSummary
 import org.codebench.composewebapp.data.competition.CreateTaskRequest
 import org.codebench.composewebapp.data.competition.CreateTestRequest
 import org.codebench.composewebapp.data.competition.TaskSummary
@@ -26,6 +27,11 @@ fun CompetitionMainScreen(competitionId: String, isOwner: Boolean) {
     val viewModel = koinViewModel<CompetitionMainScreenViewModel> { parametersOf(competitionId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
+    val isCurrentScreen =
+        backstack.lastOrNull() == AppRoute.CompetitionMainScreen(competitionId, isOwner)
+    LaunchedEffect(isCurrentScreen) {
+        if (isCurrentScreen) viewModel.load()
+    }
     var showLeaderboard by remember { mutableStateOf(false) }
     var showSolutions by remember { mutableStateOf(false) }
     var createTask by remember { mutableStateOf(false) }
@@ -226,7 +232,12 @@ private fun CompetitionContent(
                 }
             }
         }
-        if (state.tasks.isEmpty()) MockupCaption("В соревновании пока нет задач.")
+        if (state.tasks.isEmpty()) {
+            MockupCaption("В соревновании пока нет задач.")
+        } else if (onAdd == null) {
+            val solvedCount = state.tasks.count { it.isSolved }
+            MockupCaption("Решено $solvedCount из ${state.tasks.size}")
+        }
         val badges = listOf("C", "P", "A")
         state.tasks.forEachIndexed { index, task ->
             val open = { onOpen(task.id) }
@@ -320,5 +331,21 @@ private fun TaskDraft.toCreateTaskRequest(orderNo: Int) =
 @PreviewScreenSizes
 @Composable
 private fun CompetitionMainPreview() {
-    StudentCompetitionMockup()
+    MockupTheme {
+        CompetitionContent(
+            state =
+                CompetitionState(
+                    competition =
+                        CompetitionSummary(id = "CPP101", name = "Первые шаги в программировании"),
+                    tasks =
+                        listOf(
+                            TaskSummary("sum", "Сумма диапазона", "Зачтено", isSolved = true),
+                            TaskSummary("max", "Максимальное число", "Доступна"),
+                        ),
+                    loading = false,
+                ),
+            onRetry = {},
+            onOpen = {},
+        )
+    }
 }
