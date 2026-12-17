@@ -37,10 +37,6 @@ internal class CompetitionMainScreenViewModel(
     private val mutableTaskEditor = MutableStateFlow(TaskEditorState())
     val taskEditor = mutableTaskEditor.asStateFlow()
 
-    init {
-        load()
-    }
-
     fun createTask(task: CreateTaskRequest, onSaved: () -> Unit) = change {
         repository.createTask(competitionId, task)
         onSaved()

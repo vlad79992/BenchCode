@@ -38,6 +38,7 @@ public static class CompetitionVersionCloner
                 Description = oldTask.Description,
                 TimeLimitMs = oldTask.TimeLimitMs,
                 MemoryLimitMb = oldTask.MemoryLimitMb,
+                AllowedLanguages = oldTask.AllowedLanguages.ToArray(),
                 IsArchived = oldTask.IsArchived
             };
 

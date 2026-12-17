@@ -3,49 +3,24 @@ package org.codebench.composewebapp.ui.settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import org.codebench.composewebapp.data.auth.AuthRepository
-
-import org.codebench.composewebapp.navigation.AppRoute
 import org.codebench.composewebapp.navigation.LocalNavBackStack
+import org.codebench.composewebapp.ui.competition.components.LocalAccountMenu
 import org.codebench.composewebapp.ui.navigation.TrackScreenView
 import org.codebench.composewebapp.ui.preview.MiniProfileMockup
 import org.codebench.composewebapp.ui.preview.ProfileScreen
-import org.koin.compose.koinInject
 
 @Composable
 fun Settings() {
     TrackScreenView("/profile")
-    val auth = koinInject<AuthRepository>()
-
+    val account = LocalAccountMenu.current
     val backstack = LocalNavBackStack.current
-    val scope = rememberCoroutineScope()
-    var signingOut by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
     ProfileScreen(
-        name = "Аккаунт BenchCode",
+        name = account.name ?: "Аккаунт BenchCode",
+        email = account.email,
         onBack = { backstack.removeAt(backstack.lastIndex) },
-        onSignOut = {
-            signingOut = true
-            error = null
-            scope.launch {
-                try {
-                    auth.clearSession()
-                    backstack.add(AppRoute.Login)
-                    while (backstack.size > 1) backstack.removeAt(0)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    error = "Не удалось выйти из аккаунта. Попробуйте ещё раз."
-                } finally {
-                    signingOut = false
-                }
-            }
-        },
-        signingOut = signingOut,
-        error = error,
+        onSignOut = account.onSignOut,
+        signingOut = account.signingOut,
+        error = account.error,
     )
 }
 

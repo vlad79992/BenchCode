@@ -76,7 +76,7 @@ public sealed class CompetitionTasksEditIntegrationTests(Fixture fixture)
         using var owner = CreateClient("owner");
         using var editResponse = await owner.PatchAsJsonAsync(
             $"/internal/tasks/{firstTask.Id}",
-            new { name = "Updated first task", isArchived = true });
+            new { name = "Updated first task", isArchived = true, allowedLanguages = new[] { 1 } });
         Assert.Equal(HttpStatusCode.OK, editResponse.StatusCode);
         using var editBody = JsonDocument.Parse(await editResponse.Content.ReadAsStringAsync());
         Assert.Equal(2, editBody.RootElement.GetProperty("version").GetInt32());
@@ -99,6 +99,7 @@ public sealed class CompetitionTasksEditIntegrationTests(Fixture fixture)
             copiedSecondTaskId = copiedSecondTask.Id;
 
             Assert.True(copiedFirstTask.IsArchived);
+            Assert.Equal(new[] { 1 }, copiedFirstTask.AllowedLanguages);
             Assert.NotEqual(firstTask.Id, copiedFirstTask.Id);
             Assert.NotEqual(secondTask.Id, copiedSecondTask.Id);
             Assert.NotEqual(firstTest.Id, copiedFirstTask.Tests.Single().Id);
@@ -123,6 +124,7 @@ public sealed class CompetitionTasksEditIntegrationTests(Fixture fixture)
         Assert.NotEqual(copiedFirstTestId, finalVersion.Tasks.Single().Tests.Single().Id);
         Assert.Equal(finalVersion.Tasks.Single().Id, finalVersion.Tasks.Single().Tests.Single().TaskId);
         Assert.Equal("Updated first task", finalVersion.Tasks.Single().Name);
+        Assert.Equal(new[] { 1 }, finalVersion.Tasks.Single().AllowedLanguages);
         Assert.True(await verifyDb.Tasks.AnyAsync(task => task.Id == firstTask.Id));
         Assert.True(await verifyDb.Tasks.AnyAsync(task => task.Id == secondTask.Id));
         Assert.True(await verifyDb.Tests.AnyAsync(test => test.Id == firstTest.Id));

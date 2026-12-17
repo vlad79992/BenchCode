@@ -44,23 +44,11 @@ private val attachIcon =
         lineTo(9f, 6.5f)
     }
 
-private val sendIcon =
-    Path().apply {
-        moveTo(3f, 5f)
-        lineTo(21f, 12f)
-        lineTo(3f, 19f)
-        lineTo(3f, 5f)
-        moveTo(3f, 12f)
-        lineTo(14f, 12f)
-    }
-
 @Composable
 internal fun TaskEditorToolbar(
     onUndo: () -> Unit,
     canUndo: Boolean,
     onAttach: (() -> Unit)?,
-    onSubmit: () -> Unit,
-    canSubmit: Boolean,
 ) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
@@ -70,7 +58,6 @@ internal fun TaskEditorToolbar(
         Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
             ToolbarButton("Отменить правку кода", backIcon, onUndo, canUndo)
             if (onAttach != null) ToolbarButton("Прикрепить файл", attachIcon, onAttach)
-            ToolbarButton("Отправить решение", sendIcon, onSubmit, canSubmit)
         }
     }
 }
@@ -108,8 +95,6 @@ private fun TaskEditorToolbarPreview() {
             onUndo = {},
             canUndo = true,
             onAttach = {},
-            onSubmit = {},
-            canSubmit = true,
         )
     }
 }

@@ -54,7 +54,7 @@ public sealed class CompetitionsLeaderboardController(CompetitionDbContext db) :
         var tasks = await db.Tasks.AsNoTracking()
             .Where(item => item.CompetitionVersionId == version.Id && !item.IsArchived)
             .OrderBy(item => item.OrderNo)
-            .Select(item => new LeaderboardTask(item.Id, item.OrderNo, item.Name))
+            .Select(item => new LeaderboardTask(item.Id, item.OrderNo, item.Name, item.Tests.Count))
             .ToListAsync(cancellationToken);
 
         var participantIds = participants.ToArray();
@@ -89,7 +89,8 @@ public sealed class CompetitionsLeaderboardController(CompetitionDbContext db) :
                             : submission.Runs.Max(run => run.Time.TotalMilliseconds),
                         submission.Runs.Count == 0
                             ? null
-                            : submission.Runs.Max(run => run.MemoryBytes)))
+                            : submission.Runs.Max(run => run.MemoryBytes),
+                        submission.Runs.Count(run => run.Verdict == Verdict.OK)))
                     .ToArray()))
             .ToArray();
 
@@ -113,7 +114,8 @@ public sealed class CompetitionsLeaderboardController(CompetitionDbContext db) :
     public sealed record LeaderboardTask(
         Guid TaskId,
         int OrderNo,
-        string Name);
+        string Name,
+        int TotalTests);
 
     public sealed record LeaderboardSubmission(
         Guid SubmissionId,
@@ -121,5 +123,6 @@ public sealed class CompetitionsLeaderboardController(CompetitionDbContext db) :
         DateTimeOffset SubmittedAt,
         Verdict? Verdict,
         double? TimeMilliseconds,
-        long? MemoryBytes);
+        long? MemoryBytes,
+        int PassedTests);
 }

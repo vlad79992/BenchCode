@@ -37,7 +37,6 @@ fun CompetitionSelection() {
         join,
         list,
         viewModel::join,
-        { backstack.add(AppRoute.Settings) },
         { id, isOwner -> backstack.add(AppRoute.CompetitionMainScreen(id, isOwner)) },
         viewModel::selectScope,
         viewModel::loadCompetitions,
@@ -53,7 +52,6 @@ internal fun CompetitionSelectionContent(
     join: JoinState,
     list: CompetitionsState,
     onJoin: () -> Unit,
-    onOpenSettings: () -> Unit,
     onOpen: (String, Boolean) -> Unit,
     onSelectScope: (String) -> Unit,
     onRetry: () -> Unit,
@@ -84,7 +82,7 @@ internal fun CompetitionSelectionContent(
         return
     }
     if (showSolutions) {
-        AllSubmissionsScreen(onOpenSettings = onOpenSettings) { showSolutions = false }
+        AllSubmissionsScreen { showSolutions = false }
         return
     }
     TrackScreenView("/competitions")
@@ -111,7 +109,6 @@ internal fun CompetitionSelectionContent(
                     join.loading,
                 )
             },
-            onOpenSettings = onOpenSettings,
         ) { filter ->
             val visible =
                 list.items.filter { item ->

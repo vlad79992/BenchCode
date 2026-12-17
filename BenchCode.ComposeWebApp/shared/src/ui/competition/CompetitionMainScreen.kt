@@ -9,6 +9,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.codebench.composewebapp.data.competition.CompetitionSummary
 import org.codebench.composewebapp.data.competition.CreateTaskRequest
 import org.codebench.composewebapp.data.competition.CreateTestRequest
 import org.codebench.composewebapp.data.competition.TaskSummary
@@ -26,6 +27,11 @@ fun CompetitionMainScreen(competitionId: String, isOwner: Boolean) {
     val viewModel = koinViewModel<CompetitionMainScreenViewModel> { parametersOf(competitionId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val backstack = LocalNavBackStack.current
+    val isCurrentScreen =
+        backstack.lastOrNull() == AppRoute.CompetitionMainScreen(competitionId, isOwner)
+    LaunchedEffect(isCurrentScreen) {
+        if (isCurrentScreen) viewModel.load()
+    }
     var showLeaderboard by remember { mutableStateOf(false) }
     var showSolutions by remember { mutableStateOf(false) }
     var createTask by remember { mutableStateOf(false) }
@@ -43,7 +49,7 @@ fun CompetitionMainScreen(competitionId: String, isOwner: Boolean) {
         viewModel.load()
     }
     if (showSolutions) {
-        AllSubmissionsScreen(onOpenSettings = { backstack.add(AppRoute.Settings) }) {
+        AllSubmissionsScreen {
             showSolutions = false
         }
         return
@@ -129,12 +135,15 @@ fun CompetitionMainScreen(competitionId: String, isOwner: Boolean) {
                     viewModel.updateTask(
                         taskEditor.taskId ?: selectedTask.id,
                         updated.toCreateTaskRequest(original.orderNo),
-                    ) { editTask = null }
+                    ) {
+                        editTask = null
+                    }
                 }
             }
-            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            else ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
         }
         return
     }
@@ -162,7 +171,6 @@ fun CompetitionMainScreen(competitionId: String, isOwner: Boolean) {
                 else null,
             onPublish = if (isOwner && competition?.status == 0) viewModel::publish else null,
             onLeaderboard = { showLeaderboard = true },
-            onOpenSettings = { backstack.add(AppRoute.Settings) },
             onEdit = if (isOwner) ({ editTask = it }) else null,
             onDelete = if (isOwner) ({ deleteTask = it }) else null,
         ) { taskId ->
@@ -198,12 +206,11 @@ private fun CompetitionContent(
     onEdit: ((TaskSummary) -> Unit)? = null,
     onDelete: ((TaskSummary) -> Unit)? = null,
     onLeaderboard: (() -> Unit)? = null,
-    onOpenSettings: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
     val competition = state.competition
     if (state.loading || state.error != null || competition == null) {
-        ScreenMockup(onOpenSettings = onOpenSettings) {
+        ScreenMockup {
             if (state.loading) CircularProgressIndicator()
             else CompetitionError(state.error ?: "Соревнование не найдено.", onRetry)
         }
@@ -225,7 +232,12 @@ private fun CompetitionContent(
                 }
             }
         }
-        if (state.tasks.isEmpty()) MockupCaption("В соревновании пока нет задач.")
+        if (state.tasks.isEmpty()) {
+            MockupCaption("В соревновании пока нет задач.")
+        } else if (onAdd == null) {
+            val solvedCount = state.tasks.count { it.isSolved }
+            MockupCaption("Решено $solvedCount из ${state.tasks.size}")
+        }
         val badges = listOf("C", "P", "A")
         state.tasks.forEachIndexed { index, task ->
             val open = { onOpen(task.id) }
@@ -259,7 +271,6 @@ private fun CompetitionContent(
             code = competition.id,
             deadline = competition.deadline,
             onLeaderboard = onLeaderboard,
-            onOpenSettings = onOpenSettings,
         ) {
             competition.description?.let { Text(it) }
             MockupHeading("Задачи")
@@ -278,7 +289,6 @@ private fun CompetitionContent(
             deadline = competition.deadline?.let { "До ${it.replace('T', ' ').take(16)} UTC" },
             description = competition.description,
             onLeaderboard = onLeaderboard,
-            onOpenSettings = onOpenSettings,
             tasks = tasks,
         )
     }
@@ -291,8 +301,14 @@ private fun CreateTaskRequest.toTaskDraft() =
         timeMs = timeLimitMs,
         memoryMb = memoryLimitMb,
         languages = allowedLanguages,
-        publicTests = tests.filter(CreateTestRequest::isPublic).map { TestDraft(it.inputText, it.expectedOutputText) },
-        hiddenTests = tests.filterNot(CreateTestRequest::isPublic).map { TestDraft(it.inputText, it.expectedOutputText) },
+        publicTests =
+            tests.filter(CreateTestRequest::isPublic).map {
+                TestDraft(it.inputText, it.expectedOutputText)
+            },
+        hiddenTests =
+            tests.filterNot(CreateTestRequest::isPublic).map {
+                TestDraft(it.inputText, it.expectedOutputText)
+            },
     )
 
 private fun TaskDraft.toCreateTaskRequest(orderNo: Int) =
@@ -304,15 +320,32 @@ private fun TaskDraft.toCreateTaskRequest(orderNo: Int) =
         memoryLimitMb = memoryMb,
         allowedLanguages = languages,
         tests =
-            (publicTests.map { true to it } + hiddenTests.map { false to it })
-                .mapIndexed { index, (isPublic, test) ->
-                    CreateTestRequest(index + 1, isPublic, test.input, test.output)
-                },
+            (publicTests.map { true to it } + hiddenTests.map { false to it }).mapIndexed {
+                index,
+                (isPublic, test) ->
+                CreateTestRequest(index + 1, isPublic, test.input, test.output)
+            },
     )
 
 @Preview(name = "Соревнование — компьютер", widthDp = 1440, heightDp = 900)
 @PreviewScreenSizes
 @Composable
 private fun CompetitionMainPreview() {
-    StudentCompetitionMockup()
+    MockupTheme {
+        CompetitionContent(
+            state =
+                CompetitionState(
+                    competition =
+                        CompetitionSummary(id = "CPP101", name = "Первые шаги в программировании"),
+                    tasks =
+                        listOf(
+                            TaskSummary("sum", "Сумма диапазона", "Зачтено", isSolved = true),
+                            TaskSummary("max", "Максимальное число", "Доступна"),
+                        ),
+                    loading = false,
+                ),
+            onRetry = {},
+            onOpen = {},
+        )
+    }
 }
