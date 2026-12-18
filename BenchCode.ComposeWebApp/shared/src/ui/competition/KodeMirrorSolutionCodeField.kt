@@ -94,7 +94,6 @@ import com.monkopedia.kodemirror.view.lineNumbers
 import com.monkopedia.kodemirror.view.rectangularSelection
 import com.monkopedia.kodemirror.view.setDoc
 import com.monkopedia.kodemirror.view.tabRendering
-import org.codebench.composewebapp.data.competition.PythonLanguageId
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.jetbrains_mono_regular
 import org.jetbrains.compose.resources.Font
@@ -450,6 +449,6 @@ private fun languageSupport(language: Int?): Extension =
         0 -> cpp().extension
         1 -> LanguageSupport(StreamLanguage.define(csharp)).extension
         2 -> java().extension
-        PythonLanguageId -> python().extension
+        3 -> python().extension
         else -> cpp().extension
     }

@@ -658,7 +658,7 @@ internal fun languageName(language: Int): String =
         0 -> "C++"
         1 -> "C#"
         2 -> "Java"
-        PythonLanguageId -> "Python"
+        3 -> "Python"
         else -> "Язык $language"
     }
 
@@ -877,7 +877,7 @@ private fun taskPreviewState(
                 statement,
                 1000,
                 256,
-                listOf(0, 1, 2, PythonLanguageId),
+                listOf(0, 1, 2, 3),
                 listOf(example),
             ),
         language = 0,
