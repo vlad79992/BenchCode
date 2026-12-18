@@ -42,14 +42,18 @@ import com.monkopedia.kodemirror.lang.python.python
 import com.monkopedia.kodemirror.language.BracketMatchingConfig
 import com.monkopedia.kodemirror.language.LanguageSupport
 import com.monkopedia.kodemirror.language.StreamLanguage
+import com.monkopedia.kodemirror.language.StreamParser
+import com.monkopedia.kodemirror.language.StringStream
 import com.monkopedia.kodemirror.language.defaultHighlightStyle
 import com.monkopedia.kodemirror.language.foldGutter
 import com.monkopedia.kodemirror.language.foldKeymap
 import com.monkopedia.kodemirror.language.getIndentUnit
 import com.monkopedia.kodemirror.language.indentOnInput
+import com.monkopedia.kodemirror.language.indentService
 import com.monkopedia.kodemirror.language.indentUnit
 import com.monkopedia.kodemirror.language.matchBrackets
 import com.monkopedia.kodemirror.language.syntaxHighlighting
+import com.monkopedia.kodemirror.legacy.modes.ClikeState
 import com.monkopedia.kodemirror.legacy.modes.csharp
 import com.monkopedia.kodemirror.lint.lintKeymap
 import com.monkopedia.kodemirror.search.highlightSelectionMatches
@@ -444,11 +448,74 @@ private val editorNavigationKeymap =
         KeyBinding(key = "Ctrl-ArrowDown", run = cursorDocEnd, shift = selectDocEnd),
     )
 
+// StreamLanguage's incremental parser currently starts its cached parser state
+// with the library default indent unit (2), even when indentUnit.of(4) is
+// configured on the editor. C-like indentation stores that value in its initial
+// context, which then causes a 2-space offset on subsequent lines. Keep the
+// C# parser logic, but force its initial state to use the editor's 4-space unit.
+private val csharpWithFourSpaceIndent =
+    object : StreamParser<ClikeState> {
+        override val name: String
+            get() = csharp.name
+
+        override fun startState(indentUnit: Int): ClikeState = csharp.startState(4)
+
+        override fun token(stream: StringStream, state: ClikeState): String? =
+            csharp.token(stream, state)
+
+        override fun blankLine(state: ClikeState, indentUnit: Int) {
+            csharp.blankLine(state, 4)
+        }
+
+        override fun copyState(state: ClikeState): ClikeState = csharp.copyState(state)
+
+        override fun indent(
+            state: ClikeState,
+            textAfter: String,
+            context: com.monkopedia.kodemirror.language.IndentContext,
+        ): Int? = csharp.indent(state, textAfter, context)
+
+        override val languageData: Map<String, Any>
+            get() = csharp.languageData
+
+        override val tokenTable: Map<String, Any>
+            get() = csharp.tokenTable
+
+        override val mergeTokens: Boolean
+            get() = csharp.mergeTokens
+    }
+
 private fun languageSupport(language: Int?): Extension =
     when (language) {
         0 -> cpp().extension
-        1 -> LanguageSupport(StreamLanguage.define(csharp)).extension
+        1 -> LanguageSupport(StreamLanguage.define(csharpWithFourSpaceIndent)).extension
         2 -> java().extension
-        3 -> python().extension
+        3 ->
+            extensionListOf(
+                // In Python, pressing Enter immediately after a suite colon starts
+                // the suite body one indentation level deeper. Keep this service
+                // local to Python so the other languages retain their own behavior.
+                indentService.of { context, _ ->
+                    val breakPosition = context.simulateBreak
+                    if (breakPosition == null) {
+                        null
+                    } else {
+                        val line = context.lineAt(breakPosition, -1)
+                        val offset =
+                            (breakPosition - line.from).coerceIn(0, line.text.length)
+                        val textBeforeEnter = line.text.substring(0, offset).trimEnd()
+                        val isPythonBlockHeader =
+                            Regex(
+                                """^(async\s+)?(if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b.*:$"""
+                            ).containsMatchIn(textBeforeEnter.trimStart())
+                        if (isPythonBlockHeader) {
+                            context.lineIndent(line.from) + context.unit
+                        } else {
+                            null
+                        }
+                    }
+                },
+                python().extension,
+            )
         else -> cpp().extension
     }
