@@ -23,8 +23,6 @@ internal data class CompetitionSummary(
     @SerialName("versionCreatedAt") val createdAt: String? = null,
 )
 
-internal const val PythonLanguageId = 3
-
 @Serializable
 internal data class TaskSummary(
     val id: String,
@@ -686,6 +684,6 @@ private fun Int.toBackendLanguage(): String =
         0 -> "Cpp"
         1 -> "CSharp"
         2 -> "Java"
-        PythonLanguageId -> "Python"
+        3 -> "Python"
         else -> error("Этот язык программирования не поддерживается backend")
     }

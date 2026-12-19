@@ -13,7 +13,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.codebench.composewebapp.data.competition.PythonLanguageId
 import org.codebench.composewebapp.ui.theme.AppTheme
 
 private val stringsAndWords =
@@ -33,7 +32,7 @@ private val keywords =
                 "$managedKeywords async await bool decimal foreach internal namespace override string using var",
             2 to
                 "$managedKeywords boolean extends implements import instanceof package synchronized throws",
-            PythonLanguageId to
+            3 to
                 "and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield",
         )
         .mapValues { (_, words) -> words.split(" ").toSet() }
@@ -77,7 +76,7 @@ internal fun codeHighlighting(language: Int?): OutputTransformation? {
                 val tokens =
                     when (language) {
                         0 -> cTokens
-                        PythonLanguageId -> pythonTokens
+                        3 -> pythonTokens
                         else -> managedTokens
                     }
                 tokens.findAll(asCharSequence()).forEach { match ->
@@ -86,7 +85,7 @@ internal fun codeHighlighting(language: Int?): OutputTransformation? {
                         when {
                             token.startsWith("//") ||
                                 token.startsWith("/*") ||
-                                (language == PythonLanguageId && token.startsWith("#")) ->
+                                (language == 3 && token.startsWith("#")) ->
                                 SpanStyle(color = colors.comment)
                             token.startsWith("\"") || token.startsWith("'") ->
                                 SpanStyle(color = colors.string)
@@ -108,7 +107,7 @@ internal fun starterCode(language: Int): String =
         0 -> "#include <iostream>\n\nint main() {\n    return 0;\n}\n"
         1 -> "using System;\n\nclass Program {\n    static void Main() {\n    }\n}\n"
         2 -> "public class Main {\n    public static void main(String[] args) {\n    }\n}\n"
-        PythonLanguageId -> "def main():\n    pass\n\nif __name__ == \"__main__\":\n    main()\n"
+        3 -> "def main():\n    pass\n\nif __name__ == \"__main__\":\n    main()\n"
         else -> ""
     }
 

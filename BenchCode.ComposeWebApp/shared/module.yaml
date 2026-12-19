@@ -23,6 +23,14 @@ dependencies:
   - $libs.datastore.preferences.core
   - $libs.ktor.client.core
   - $libs.kotlinx.serialization.json
+  - $libs.kodemirror.basic.setup
+  - $libs.kodemirror.language
+  - $libs.kodemirror.lezer.highlight
+  - $libs.kodemirror.lang.cpp
+  - $libs.kodemirror.lang.java
+  - $libs.kodemirror.lang.python
+  - $libs.kodemirror.legacy.modes
+  - $libs.kodemirror.material.theme
 
 dependencies@android:
   - $compose.uiTooling
