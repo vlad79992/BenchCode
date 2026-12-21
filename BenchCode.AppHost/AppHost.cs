@@ -1,6 +1,8 @@
-
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Aspire.Hosting;
 using Aspire.Hosting.Docker.Resources.ServiceNodes;
+using Aspire.Hosting.Eventing;
 using Microsoft.Extensions.Hosting;
 using Scalar.Aspire;
 
@@ -122,20 +124,138 @@ if (!publishMode)
 
     gateway.WithEndpoint("http", endpoint => endpoint.IsExternal = false);
 
+    // ===== certbot-блок из master, живёт только в run mode =====
+    var certbotEnabled = bool.TryParse(builder.Configuration["Certbot:Enabled"], out var configuredCertbotEnabled) &&
+                         configuredCertbotEnabled;
+    var certbotDomain = builder.Configuration["Certbot:Domain"] ?? "benchcode.ru";
+    var certbotEmail = builder.Configuration["Certbot:Email"];
+    var certbotDataDirectory = Path.GetFullPath(
+        builder.Configuration["Certbot:DataDirectory"] ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".benchcode", "certbot"));
     var gatewayCertificatePath = builder.Configuration["Gateway:Certificate:Path"];
+
+    string? certbotEtcDirectory = null;
+    string? certbotVarDirectory = null;
+    if (certbotEnabled)
+    {
+        if (string.IsNullOrWhiteSpace(certbotEmail))
+            throw new InvalidOperationException("Certbot:Email must be configured when Certbot:Enabled is true.");
+
+        if (string.IsNullOrWhiteSpace(certbotDomain) || certbotDomain.Contains('/'))
+            throw new InvalidOperationException("Certbot:Domain must be a DNS name.");
+
+        certbotEtcDirectory = Path.Combine(certbotDataDirectory, "etc");
+        certbotVarDirectory = Path.Combine(certbotDataDirectory, "var");
+        Directory.CreateDirectory(certbotEtcDirectory);
+        Directory.CreateDirectory(certbotVarDirectory);
+
+        if (string.IsNullOrWhiteSpace(gatewayCertificatePath))
+            gatewayCertificatePath = Path.Combine(certbotDataDirectory, "gateway.pfx");
+    }
 
     if (!string.IsNullOrWhiteSpace(gatewayCertificatePath))
     {
-        var gatewayCertificatePassword = builder.AddParameter(
-            "gateway-certificate-password", secret: true);
+        gatewayCertificatePath = Path.GetFullPath(gatewayCertificatePath);
+        var gatewayCertificatePassword = builder.AddParameter("gateway-certificate-password", secret: true);
+        gateway.WithEnvironment("Gateway__Certificate__Path", gatewayCertificatePath)
+            .WithEnvironment("Gateway__Certificate__Password", gatewayCertificatePassword);
 
-        gateway.WithEnvironment(
-                "Kestrel__Certificates__Default__Path",
-                gatewayCertificatePath)
-            .WithEnvironment(
-                "Kestrel__Certificates__Default__Password",
-                gatewayCertificatePassword);
+        if (certbotEnabled)
+        {
+            var certbotDirectory = Path.Combine(repositoryRoot, "BenchCode.Certbot");
+            var certbotImage = "benchcode-certbot:local";
+            var gatewayCertificateDirectory = Path.GetDirectoryName(gatewayCertificatePath)!;
+            Directory.CreateDirectory(gatewayCertificateDirectory);
+
+            // Docker keeps detached containers alive when the AppHost is stopped. Remove the
+            // containers left by a previous run so the initial issuance can bind port 80 again.
+            builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+            {
+                DockerContainers.TryRemoveAll("benchcode-certbot-issue", "benchcode-certbot-renewal");
+                return Task.CompletedTask;
+            });
+
+            var certbotImageBuild = builder.AddExecutable(
+                "certbot-image-build",
+                "docker",
+                repositoryRoot,
+                [
+                    "build",
+                    "--progress=plain",
+                    "--file",
+                    Path.Combine(certbotDirectory, "Dockerfile"),
+                    "--tag",
+                    certbotImage,
+                    certbotDirectory
+                ]);
+
+            var dockerUserArguments = new List<string>();
+            if (OperatingSystem.IsLinux())
+            {
+                dockerUserArguments.Add("--user");
+                dockerUserArguments.Add($"{UnixIdentity.GetUserId()}:{UnixIdentity.GetGroupId()}");
+            }
+
+            var dockerVolumeArguments = new[]
+            {
+                "--volume", $"{certbotEtcDirectory}:/etc/letsencrypt",
+                "--volume", $"{certbotVarDirectory}:/var/lib/letsencrypt",
+                "--volume", $"{gatewayCertificateDirectory}:/cert-output"
+            };
+            var dockerEnvironmentArguments = new[]
+            {
+                "--env", "CERTBOT_DOMAIN",
+                "--env", "CERTBOT_EMAIL",
+                "--env", "PFX_PASSWORD",
+                "--env", "PFX_FILE_NAME"
+            };
+
+            string[] certbotIssueArguments =
+            [
+                "run", "--rm", "--name", "benchcode-certbot-issue", "--publish", "80:8080",
+                .. dockerUserArguments,
+                .. dockerVolumeArguments,
+                .. dockerEnvironmentArguments,
+                certbotImage, "issue"
+            ];
+
+            var certbotIssue = builder.AddExecutable(
+                "certbot-issue",
+                "docker",
+                repositoryRoot,
+                certbotIssueArguments);
+            certbotIssue.WithEnvironment("CERTBOT_DOMAIN", certbotDomain)
+                .WithEnvironment("CERTBOT_EMAIL", certbotEmail)
+                .WithEnvironment("PFX_PASSWORD", gatewayCertificatePassword)
+                .WithEnvironment("PFX_FILE_NAME", Path.GetFileName(gatewayCertificatePath));
+            certbotIssue.WaitForCompletion(certbotImageBuild);
+
+            string[] certbotRenewArguments =
+            [
+                "run", "--rm", "--name", "benchcode-certbot-renewal", "--publish", "80:8080",
+                .. dockerUserArguments,
+                .. dockerVolumeArguments,
+                .. dockerEnvironmentArguments,
+                certbotImage, "renew"
+            ];
+
+            var certbotRenewal = builder.AddExecutable(
+                "certbot-renewal",
+                "docker",
+                repositoryRoot,
+                certbotRenewArguments);
+            certbotRenewal.WithEnvironment("CERTBOT_DOMAIN", certbotDomain)
+                .WithEnvironment("CERTBOT_EMAIL", certbotEmail)
+                .WithEnvironment("PFX_PASSWORD", gatewayCertificatePassword)
+                .WithEnvironment("PFX_FILE_NAME", Path.GetFileName(gatewayCertificatePath));
+            certbotRenewal.WaitForCompletion(certbotImageBuild);
+            certbotRenewal.WaitForCompletion(certbotIssue);
+
+            gateway.WaitForCompletion(certbotIssue);
+            gateway.WaitFor(certbotRenewal);
+        }
     }
+    // ===== конец certbot-блока =====
 
     authService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
     competitionService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
@@ -150,7 +270,6 @@ if (!publishMode)
 
         scalar.WithApiReference(authService)
             .WithApiReference(competitionService);
-
         gateway.WithEnvironment("Cors__ScalarOrigin", scalar.GetEndpoint("http"));
     }
 }
@@ -274,54 +393,4 @@ else
 
     gateway.PublishAsDockerComposeService((_, service) =>
     {
-        service.Restart = "unless-stopped";
-
-        service.AddVolume(new Volume
-        {
-            Name = "gateway-ca-bundle",
-            Type = "bind",
-            Source = "./certs/ca-bundle.crt",
-            Target = "/certs/ca-bundle.crt",
-            ReadOnly = true
-        });
-    });
-
-    var caddy = builder.AddContainer("caddy", "caddy:2-alpine")
-        .WithEnvironment("PUBLIC_DOMAIN", publicDomain)
-        .WithEnvironment("CADDY_TLS_DIRECTIVE", caddyTlsDirective)
-        .WaitFor(gateway)
-        .WaitFor(authService);
-
-    caddy.PublishAsDockerComposeService((_, service) =>
-    {
-        service.Restart = "unless-stopped";
-        service.Ports = ["80:80", "443:443"];
-
-        service.AddVolume(new Volume
-        {
-            Name = "caddyfile",
-            Type = "bind",
-            Source = "./Caddyfile",
-            Target = "/etc/caddy/Caddyfile",
-            ReadOnly = true
-        });
-
-        service.AddVolume(new Volume
-        {
-            Name = "caddy-data",
-            Type = "bind",
-            Source = "./caddy_data",
-            Target = "/data"
-        });
-
-        service.AddVolume(new Volume
-        {
-            Name = "caddy-config",
-            Type = "bind",
-            Source = "./caddy_config",
-            Target = "/config"
-        });
-    });
-}
-
-builder.Build().Run();
+        service.Restart = "unless-st

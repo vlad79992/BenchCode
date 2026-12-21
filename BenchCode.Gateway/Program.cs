@@ -8,6 +8,19 @@ using Yarp.ReverseProxy.Configuration;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 
+ReloadableCertificateProvider? gatewayCertificate = null;
+var gatewayCertificatePath = builder.Configuration["Gateway:Certificate:Path"];
+if (!string.IsNullOrWhiteSpace(gatewayCertificatePath))
+{
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.ConfigureHttpsDefaults(httpsOptions =>
+            httpsOptions.ServerCertificateSelector = (_, _) =>
+                gatewayCertificate?.GetCertificate()
+                ?? throw new InvalidOperationException("The Gateway TLS certificate provider is not initialized."));
+    });
+}
+
 var issuer = builder.Configuration["OpenIddict:Issuer"];
 if (!Uri.TryCreate(issuer, UriKind.Absolute, out var issuerUri))
     throw new InvalidOperationException("OpenIddict:Issuer must be configured as an absolute URI.");
@@ -128,6 +141,15 @@ builder.Services.AddReverseProxy()
     .LoadFromMemory(routes, clusters);
 
 var app = builder.Build();
+if (!string.IsNullOrWhiteSpace(gatewayCertificatePath))
+{
+    gatewayCertificate = new ReloadableCertificateProvider(
+        gatewayCertificatePath,
+        builder.Configuration["Gateway:Certificate:Password"],
+        app.Services.GetRequiredService<ILogger<ReloadableCertificateProvider>>());
+    app.Lifetime.ApplicationStopped.Register(gatewayCertificate.Dispose);
+}
+
 app.UseFrontendCompression();
 app.UseCors("scalar");
 app.UseRateLimiter();
