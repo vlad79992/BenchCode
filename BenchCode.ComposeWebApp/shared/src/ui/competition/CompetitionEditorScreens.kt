@@ -15,7 +15,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewScreenSizes
 import androidx.compose.ui.unit.dp
 import kotlin.time.Instant
-import org.codebench.composewebapp.data.competition.PythonLanguageId
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.mockup_trash
 import org.codebench.composewebapp.ui.preview.*
@@ -274,7 +273,7 @@ internal fun TaskEditorScreen(
                 EditorLimits(time, memory, { time = it }, { memory = it })
                 MockupHeading("Разрешённые языки")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (language in listOf(0, 1, 2, PythonLanguageId)) {
+                    for (language in listOf(0, 1, 2, 3)) {
                         FilterChip(
                             selected = language in languages,
                             onClick = {

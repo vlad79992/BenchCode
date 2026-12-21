@@ -2,14 +2,11 @@ package org.codebench.composewebapp.ui.competition
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,9 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -34,7 +29,6 @@ import org.codebench.composewebapp.navigation.AppRoute
 import org.codebench.composewebapp.navigation.LocalNavBackStack
 import org.codebench.composewebapp.resources.Res
 import org.codebench.composewebapp.resources.auth_benchcube
-import org.codebench.composewebapp.resources.jetbrains_mono_regular
 import org.codebench.composewebapp.resources.mockup_create_star
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskState
 import org.codebench.composewebapp.ui.competition.viewmodels.TaskViewModel
@@ -42,7 +36,6 @@ import org.codebench.composewebapp.ui.navigation.LocalGoalReached
 import org.codebench.composewebapp.ui.navigation.TrackScreenView
 import org.codebench.composewebapp.ui.preview.MockupTheme
 import org.codebench.composewebapp.ui.preview.demoSubmissionExamples
-import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -514,7 +507,6 @@ private fun TaskEditor(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SolutionCodeField(
     code: String,
@@ -524,99 +516,7 @@ internal fun SolutionCodeField(
     label: String = "Код решения",
     readOnly: Boolean = false,
 ) {
-    val editor = remember(language) { TextFieldState(code) }
-    val currentOnEdit by rememberUpdatedState(onEdit)
-    var synchronizedCode by remember(editor) { mutableStateOf(code) }
-    LaunchedEffect(editor, code) {
-        if (synchronizedCode != code) {
-            synchronizedCode = code
-            if (editor.text.toString() != code) {
-                editor.edit {
-                    val cursor = selection.end.coerceIn(0, code.length)
-                    replace(0, length, code)
-                    selection = TextRange(cursor)
-                }
-            }
-        }
-    }
-    LaunchedEffect(editor) {
-        snapshotFlow { editor.text.toString() }
-            .collect { edited ->
-                if (synchronizedCode != edited) {
-                    synchronizedCode = edited
-                    currentOnEdit(edited)
-                }
-            }
-    }
-    val autoIndent =
-        remember(language) {
-            InputTransformation {
-                if (changes.changeCount == 1) {
-                    val range = changes.getRange(0)
-                    if (range.length == 1 && asCharSequence()[range.start] == '\n') {
-                        val original = changes.getOriginalRange(0)
-                        val indent =
-                            nextLineIndent(originalText.toString(), original.start, language)
-                        if (indent.isNotEmpty()) {
-                            replace(range.end, range.end, indent)
-                            selection = TextRange(range.end + indent.length)
-                        }
-                    }
-                }
-            }
-        }
-    OutlinedTextField(
-        state = editor,
-        modifier =
-            modifier.onPreviewKeyEvent { event ->
-                if (
-                    readOnly ||
-                        event.key != Key.Tab ||
-                        event.type != KeyEventType.KeyDown ||
-                        event.isShiftPressed ||
-                        event.isAltPressed ||
-                        event.isCtrlPressed ||
-                        event.isMetaPressed
-                ) {
-                    return@onPreviewKeyEvent false
-                }
-                editor.edit {
-                    val start = selection.min
-                    replace(start, selection.max, codeIndent)
-                    selection = TextRange(start + codeIndent.length)
-                }
-                true
-            },
-        inputTransformation = autoIndent,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-            ),
-        textStyle =
-            MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = FontFamily(Font(Res.font.jetbrains_mono_regular)),
-                fontSize = 14.sp,
-                lineHeight = 22.sp,
-                letterSpacing = 0.sp,
-            ),
-        outputTransformation = codeHighlighting(language),
-        label = { Text(label) },
-        readOnly = readOnly,
-    )
-}
-
-private const val codeIndent = "    "
-
-private fun nextLineIndent(text: String, cursor: Int, language: Int?): String {
-    val lineStart = if (cursor == 0) 0 else text.lastIndexOf('\n', cursor - 1) + 1
-    val currentLine = text.substring(lineStart, cursor)
-    val existingIndent = currentLine.takeWhile { it == ' ' || it == '\t' }
-    val lastCharacter = currentLine.trimEnd().lastOrNull()
-    val opensBlock =
-        if (language == PythonLanguageId) lastCharacter == ':' else lastCharacter == '{'
-    return existingIndent + if (opensBlock) codeIndent else ""
+    KodeMirrorSolutionCodeField(code, language, onEdit, modifier, label, readOnly)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -758,7 +658,7 @@ internal fun languageName(language: Int): String =
         0 -> "C++"
         1 -> "C#"
         2 -> "Java"
-        PythonLanguageId -> "Python"
+        3 -> "Python"
         else -> "Язык $language"
     }
 
@@ -977,7 +877,7 @@ private fun taskPreviewState(
                 statement,
                 1000,
                 256,
-                listOf(0, 1, 2, PythonLanguageId),
+                listOf(0, 1, 2, 3),
                 listOf(example),
             ),
         language = 0,
