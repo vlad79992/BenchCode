@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.2](https://github.com/vlad79992/BenchCode/compare/v1.0.1...v1.0.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* выставлены переменные окружения ([b05f1e6](https://github.com/vlad79992/BenchCode/commit/b05f1e677ca6431b9083ee92e8888caa6b9db31f))
+* исправил ветку ([f21840b](https://github.com/vlad79992/BenchCode/commit/f21840bf8419674a6ee031272a640ce291da4a3a))
+* переменные окружения ([9888f72](https://github.com/vlad79992/BenchCode/commit/9888f7264a8fc27fae76bb27c27be574aee8ad6c))
+* проверка на всякий ([9c6c990](https://github.com/vlad79992/BenchCode/commit/9c6c9902803763f08bc3fab2e313c2e13380bd31))
+
 ## [1.0.1](https://github.com/vlad79992/BenchCode/compare/v1.0.0...v1.0.1) (2026-12-21)
 
 
