@@ -255,7 +255,6 @@ if (!publishMode)
             gateway.WaitFor(certbotRenewal);
         }
     }
-    // ===== конец certbot-блока =====
 
     authService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
     competitionService.WithEnvironment("OpenApi__GatewayUrl", gateway.GetEndpoint("https"));
@@ -393,4 +392,95 @@ else
 
     gateway.PublishAsDockerComposeService((_, service) =>
     {
-        service.Restart = "unless-st
+        service.Restart = "unless-stopped";
+
+        service.AddVolume(new Volume
+        {
+            Name = "gateway-ca-bundle",
+            Type = "bind",
+            Source = "./certs/ca-bundle.crt",
+            Target = "/certs/ca-bundle.crt",
+            ReadOnly = true
+        });
+    });
+
+    var caddy = builder.AddContainer("caddy", "caddy:2-alpine")
+        .WithEnvironment("PUBLIC_DOMAIN", publicDomain)
+        .WithEnvironment("CADDY_TLS_DIRECTIVE", caddyTlsDirective)
+        .WaitFor(gateway)
+        .WaitFor(authService);
+
+    caddy.PublishAsDockerComposeService((_, service) =>
+    {
+        service.Restart = "unless-stopped";
+        service.Ports = ["80:80", "443:443"];
+
+        service.AddVolume(new Volume
+        {
+            Name = "caddyfile",
+            Type = "bind",
+            Source = "./Caddyfile",
+            Target = "/etc/caddy/Caddyfile",
+            ReadOnly = true
+        });
+
+        service.AddVolume(new Volume
+        {
+            Name = "caddy-data",
+            Type = "bind",
+            Source = "./caddy_data",
+            Target = "/data"
+        });
+
+        service.AddVolume(new Volume
+        {
+            Name = "caddy-config",
+            Type = "bind",
+            Source = "./caddy_config",
+            Target = "/config"
+        });
+    });
+}
+
+builder.Build().Run();
+
+internal static class UnixIdentity
+{
+    [DllImport("libc", EntryPoint = "getuid")]
+    private static extern uint GetUid();
+
+    [DllImport("libc", EntryPoint = "getgid")]
+    private static extern uint GetGid();
+
+    public static uint GetUserId() => GetUid();
+
+    public static uint GetGroupId() => GetGid();
+}
+
+internal static class DockerContainers
+{
+    public static void TryRemoveAll(params string[] names)
+    {
+        try
+        {
+            var startInfo = new ProcessStartInfo("docker")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            startInfo.ArgumentList.Add("rm");
+            startInfo.ArgumentList.Add("-f");
+            foreach (var name in names)
+                startInfo.ArgumentList.Add(name);
+
+            using var process = Process.Start(startInfo);
+            process?.WaitForExit();
+        }
+        catch (Exception)
+        {
+            // Docker may still be starting. The certbot resource reports the real error.
+        }
+    }
+}
