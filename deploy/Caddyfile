@@ -1,0 +1,20 @@
+
+{$PUBLIC_DOMAIN} {
+    {$CADDY_TLS_DIRECTIVE}
+
+    encode zstd gzip
+
+    @openid path /.well-known/*
+    handle @openid {
+        reverse_proxy auth:8080
+    }
+
+    @authorization path /authorization/*
+    handle @authorization {
+        reverse_proxy auth:8080
+    }
+
+    handle {
+        reverse_proxy gateway:8080
+    }
+}
