@@ -42,6 +42,7 @@ set_env() {
 
 PUBLIC_DOMAIN="$(get_env PUBLIC_DOMAIN)"
 PUBLIC_URL="$(get_env PUBLIC_URL)"
+COMPOSE_PROJECT_NAME="$(get_env COMPOSE_PROJECT_NAME)"
 
 if [ -z "$PUBLIC_DOMAIN" ]; then
     echo "PUBLIC_DOMAIN не задан."
@@ -51,6 +52,10 @@ fi
 if [ "$PUBLIC_URL" != "https://${PUBLIC_DOMAIN}/" ]; then
     echo "PUBLIC_URL должен быть https://${PUBLIC_DOMAIN}/"
     exit 1
+fi
+
+if [ -z "$COMPOSE_PROJECT_NAME" ]; then
+    set_env "COMPOSE_PROJECT_NAME" "benchcode"
 fi
 
 if ! command -v docker >/dev/null 2>&1; then

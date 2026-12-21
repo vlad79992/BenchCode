@@ -10,45 +10,35 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
 fi
 
 command -v docker >/dev/null
-command -v python3 >/dev/null
 command -v security >/dev/null
 
 if [[ ! -f .env ]]; then
     cp .env.example .env
 fi
 
-python3 <<'PY'
-from pathlib import Path
+set_env() {
+    key="$1"
+    value="$2"
+    tmp=".env.tmp"
 
-path = Path(".env")
-lines = path.read_text().splitlines()
-
-values = {
-    "PUBLIC_DOMAIN": "benchcode.test",
-    "PUBLIC_URL": "https://benchcode.test/",
-    "CADDY_TLS_DIRECTIVE": '"tls internal"',
-    "COMPOSE_PROJECT_NAME": "benchcode-local",
+    if grep -q "^${key}=" .env; then
+        awk -v key="$key" -v value="$value" '
+            BEGIN { FS = "="; OFS = "=" }
+            $1 == key { $0 = key OFS value; found = 1 }
+            { print }
+            END { if (!found) print key, value }
+        ' .env > "$tmp"
+    else
+        cat .env > "$tmp"
+        printf '%s=%s\n' "$key" "$value" >> "$tmp"
+    fi
+    mv "$tmp" .env
 }
 
-result = []
-seen = set()
-
-for line in lines:
-    key = line.split("=", 1)[0] if "=" in line else None
-
-    if key in values:
-        if key not in seen:
-            result.append(f"{key}={values[key]}")
-            seen.add(key)
-    else:
-        result.append(line)
-
-for key, value in values.items():
-    if key not in seen:
-        result.append(f"{key}={value}")
-
-path.write_text("\n".join(result) + "\n")
-PY
+set_env PUBLIC_DOMAIN benchcode.test
+set_env PUBLIC_URL https://benchcode.test/
+set_env CADDY_TLS_DIRECTIVE '"tls internal"'
+set_env COMPOSE_PROJECT_NAME benchcode-local
 
 HOSTS_TMP="$(mktemp)"
 
