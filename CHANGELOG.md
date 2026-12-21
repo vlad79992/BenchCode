@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.4](https://github.com/vlad79992/BenchCode/compare/v1.0.3...v1.0.4) (2026-12-21)
+
+
+### Bug Fixes
+
+* восстановил полный интегрированный AppHost ([a0d20e4](https://github.com/vlad79992/BenchCode/commit/a0d20e44fc0d818da84c0abb42cee538274a30fd))
+* восстановил полный интегрированный AppHost ([efeb1fe](https://github.com/vlad79992/BenchCode/commit/efeb1fe53a0ce547cc4d5f4a02351dd67e162565))
+* добавил запуск на виндовс ([d9ddb03](https://github.com/vlad79992/BenchCode/commit/d9ddb034217a881879dbd343f6cfbf9f9dca8a22))
+* исправления для локального запуска ([f8e945b](https://github.com/vlad79992/BenchCode/commit/f8e945b488f0acdc1c8f1e8647d173de557965b2))
+
 ## [1.0.3](https://github.com/vlad79992/BenchCode/compare/v1.0.2...v1.0.3) (2026-12-21)
 
 
