@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.6](https://github.com/vlad79992/BenchCode/compare/v1.0.5...v1.0.6) (2026-12-21)
+
+
+### Bug Fixes
+
+* test ([766895b](https://github.com/vlad79992/BenchCode/commit/766895b48aad52d088b616bb862dae479abcdd11))
+* trigger new release build ([905b4dd](https://github.com/vlad79992/BenchCode/commit/905b4dd704f174c4f80e84315ac5acee1b799ded))
+
 ## [1.0.5](https://github.com/vlad79992/BenchCode/compare/v1.0.4...v1.0.5) (2026-12-21)
 
 
