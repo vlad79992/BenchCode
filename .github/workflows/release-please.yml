@@ -76,8 +76,8 @@ jobs:
       - name: Generate Docker Compose from Aspire
         if: steps.release.outputs.release_created == 'true'
         env:
-          Parameters__public-domain: benchcode.example.com
-          Parameters__public-url: https://benchcode.example.com/
+          Parameters__public-domain: benchcode.ru
+          Parameters__public-url: https://benchcode.ru/
           Parameters__openiddict-signing-cert-password: CHANGE_ME
           Parameters__openiddict-encryption-cert-password: CHANGE_ME
         run: aspire publish --output-path ./aspire-output
@@ -85,8 +85,8 @@ jobs:
       - name: Build and push .NET service images
         if: steps.release.outputs.release_created == 'true'
         env:
-          Parameters__public-domain: benchcode.example.com
-          Parameters__public-url: https://benchcode.example.com/
+          Parameters__public-domain: benchcode.ru
+          Parameters__public-url: https://benchcode.ru/
           Parameters__openiddict-signing-cert-password: CHANGE_ME
           Parameters__openiddict-encryption-cert-password: CHANGE_ME
         run: aspire do push
@@ -117,8 +117,8 @@ jobs:
           lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
 
           defaults = {
-              "PUBLIC_DOMAIN": "benchcode.example.com",
-              "PUBLIC_URL": "https://benchcode.example.com/",
+              "PUBLIC_DOMAIN": "benchcode.ru",
+              "PUBLIC_URL": "https://benchcode.ru/",
               "OPENIDDICT_SIGNING_CERT_PASSWORD": "CHANGE_ME",
               "OPENIDDICT_ENCRYPTION_CERT_PASSWORD": "CHANGE_ME",
 
