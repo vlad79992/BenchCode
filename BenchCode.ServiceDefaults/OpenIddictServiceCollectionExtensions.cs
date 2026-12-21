@@ -1,5 +1,8 @@
 using OpenIddict.Validation.AspNetCore;
-using Microsoft.Extensions.Http;
+using OpenIddict.Validation;
+using OpenIddict.Validation.SystemNetHttp;
+using Microsoft.Extensions.Options;
+using System.Net.Http;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -32,14 +35,34 @@ public static class OpenIddictServiceCollectionExtensions
                 options.AddAudiences(audience);
                 options.UseSystemNetHttp();
                 options.UseAspNetCore();
+
+                if (backchannelBaseAddress is not null)
+                {
+                    options.AddEventHandler<OpenIddictValidationEvents.ApplyConfigurationRequestContext>(
+                        descriptor => descriptor
+                            .UseSingletonHandler(provider =>
+                                new ConfigurationBackchannelHandler(
+                                    provider.GetRequiredService<IOptions<BackchannelOptions>>().Value))
+                            .SetOrder(int.MaxValue - 150_001)
+                            .SetType(OpenIddictValidationHandlerType.Custom));
+
+                    options.AddEventHandler<OpenIddictValidationEvents.ApplyJsonWebKeySetRequestContext>(
+                        descriptor => descriptor
+                            .UseSingletonHandler(provider =>
+                                new JsonWebKeySetBackchannelHandler(
+                                    provider.GetRequiredService<IOptions<BackchannelOptions>>().Value))
+                            .SetOrder(int.MaxValue - 150_001)
+                            .SetType(OpenIddictValidationHandlerType.Custom));
+                }
             });
 
         if (backchannelBaseAddress is not null)
         {
-            services.ConfigureAll<HttpClientFactoryOptions>(options =>
-                options.HttpMessageHandlerBuilderActions.Add(builder =>
-                    builder.AdditionalHandlers.Add(
-                        new BackchannelRewriteHandler(issuer, backchannelBaseAddress))));
+            services.Configure<BackchannelOptions>(options =>
+            {
+                options.PublicOrigin = issuer;
+                options.InternalBaseAddress = backchannelBaseAddress;
+            });
         }
 
         services.AddAuthorization();
@@ -47,26 +70,61 @@ public static class OpenIddictServiceCollectionExtensions
         return services;
     }
 
-    private sealed class BackchannelRewriteHandler(Uri publicOrigin, Uri internalBase) : DelegatingHandler
+    private sealed class BackchannelOptions
     {
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken cancellationToken)
+        public Uri PublicOrigin { get; set; } = null!;
+        public Uri InternalBaseAddress { get; set; } = null!;
+    }
+
+    private sealed class ConfigurationBackchannelHandler(BackchannelOptions options) :
+        IOpenIddictValidationHandler<OpenIddictValidationEvents.ApplyConfigurationRequestContext>
+    {
+        public ValueTask HandleAsync(OpenIddictValidationEvents.ApplyConfigurationRequestContext context)
         {
-            var uri = request.RequestUri;
+            Rewrite(context.Transaction.GetHttpRequestMessage());
+            return ValueTask.CompletedTask;
+        }
+
+        private void Rewrite(HttpRequestMessage? request)
+        {
+            var uri = request?.RequestUri;
             if (uri is not null &&
-                uri.Scheme.Equals(publicOrigin.Scheme, StringComparison.OrdinalIgnoreCase) &&
-                uri.Host.Equals(publicOrigin.Host, StringComparison.OrdinalIgnoreCase) &&
-                uri.Port == publicOrigin.Port)
+                uri.Scheme.Equals(options.PublicOrigin.Scheme, StringComparison.OrdinalIgnoreCase) &&
+                uri.Host.Equals(options.PublicOrigin.Host, StringComparison.OrdinalIgnoreCase) &&
+                uri.Port == options.PublicOrigin.Port)
             {
-                request.RequestUri = new UriBuilder(internalBase)
+                request!.RequestUri = new UriBuilder(options.InternalBaseAddress)
                 {
                     Path = uri.AbsolutePath,
                     Query = uri.Query
                 }.Uri;
             }
+        }
+    }
 
-            return base.SendAsync(request, cancellationToken);
+    private sealed class JsonWebKeySetBackchannelHandler(BackchannelOptions options) :
+        IOpenIddictValidationHandler<OpenIddictValidationEvents.ApplyJsonWebKeySetRequestContext>
+    {
+        public ValueTask HandleAsync(OpenIddictValidationEvents.ApplyJsonWebKeySetRequestContext context)
+        {
+            Rewrite(context.Transaction.GetHttpRequestMessage());
+            return ValueTask.CompletedTask;
+        }
+
+        private void Rewrite(HttpRequestMessage? request)
+        {
+            var uri = request?.RequestUri;
+            if (uri is not null &&
+                uri.Scheme.Equals(options.PublicOrigin.Scheme, StringComparison.OrdinalIgnoreCase) &&
+                uri.Host.Equals(options.PublicOrigin.Host, StringComparison.OrdinalIgnoreCase) &&
+                uri.Port == options.PublicOrigin.Port)
+            {
+                request!.RequestUri = new UriBuilder(options.InternalBaseAddress)
+                {
+                    Path = uri.AbsolutePath,
+                    Query = uri.Query
+                }.Uri;
+            }
         }
     }
 }

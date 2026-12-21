@@ -95,6 +95,7 @@ builder.Services.AddOpenIddict()
         opt.DisableAccessTokenEncryption();
 
         opt.UseAspNetCore()
+            .DisableTransportSecurityRequirement()
             .EnableTokenEndpointPassthrough();
     })
     .AddValidation(opt =>
