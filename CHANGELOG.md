@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/vlad79992/BenchCode/compare/v1.0.0...v1.0.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* исправил путь к аспайру ([5620161](https://github.com/vlad79992/BenchCode/commit/5620161baa8e8a528bb3fc6d8869c08a2312e110))
+
 ## 1.0.0 (2026-12-21)
 
 
