@@ -342,7 +342,7 @@ else
         .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Production")
         .WithEnvironment("ASPNETCORE_FORWARDEDHEADERS_ENABLED", "true")
         .WithEnvironment("OpenIddict__Issuer", publicUrl)
-        .WithEnvironment("SSL_CERT_FILE", "/certs/ca-bundle.crt");
+        .WithEnvironment("AUTH_HTTP", "http://auth:8080");
 
     authService.PublishAsDockerComposeService((_, service) =>
     {
@@ -393,15 +393,6 @@ else
     gateway.PublishAsDockerComposeService((_, service) =>
     {
         service.Restart = "unless-stopped";
-
-        service.AddVolume(new Volume
-        {
-            Name = "gateway-ca-bundle",
-            Type = "bind",
-            Source = "./certs/ca-bundle.crt",
-            Target = "/certs/ca-bundle.crt",
-            ReadOnly = true
-        });
     });
 
     var caddy = builder.AddContainer("caddy", "caddy:2-alpine")
