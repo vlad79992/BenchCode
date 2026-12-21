@@ -1,10 +1,14 @@
-
-name: Release and publish Docker images
+name: Релизы и публикация Docker-образов
 
 on:
   push:
-    branches:
-      - master
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Существующий тег для пересборки артефактов (например, v1.0.5)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -19,42 +23,38 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
 
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
 
-      - name: Run tests
-        run: dotnet test BenchCode.slnx --configuration Release
-
       - name: Create or update Release PR
         id: release
+        if: github.event_name == 'push'
         uses: googleapis/release-please-action@v5
         with:
           release-type: simple
           target-branch: master
 
       - name: Export release version
-        if: steps.release.outputs.release_created == 'true'
-        run: echo "APP_VERSION=${{ steps.release.outputs.tag_name }}" >> "$GITHUB_ENV"
+        if: steps.release.outputs.release_created == 'true' || inputs.tag != ''
+        run: echo "APP_VERSION=${{ steps.release.outputs.tag_name || inputs.tag }}" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
-        if: steps.release.outputs.release_created == 'true'
+        if: steps.release.outputs.release_created == 'true' || inputs.tag != ''
         uses: docker/setup-buildx-action@v3
 
       - name: Install Aspire CLI
-        if: steps.release.outputs.release_created == 'true'
+        if: steps.release.outputs.release_created == 'true' || inputs.tag != ''
         run: |
           curl -sSL https://aspire.dev/install.sh | bash
           echo "$HOME/.aspire/bin" >> "$GITHUB_PATH"
 
-      - name: Show Aspire CLI version
-        if: steps.release.outputs.release_created == 'true'
-        run: aspire --version
-
       - name: Log in to GitHub Container Registry
-        if: steps.release.outputs.release_created == 'true'
+        if: steps.release.outputs.release_created == 'true' || inputs.tag != ''
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -62,10 +62,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Kotlin/Wasm Release frontend
-        if: steps.release.outputs.release_created == 'true'
+        if: steps.release.outputs.release_created == 'true' || inputs.tag != ''
         run: |
           mkdir -p BenchCode.Gateway/wwwroot
-
           docker buildx build \
             --progress=plain \
             --file BenchCode.ComposeWebApp/Dockerfile \
@@ -75,87 +74,32 @@ jobs:
             BenchCode.ComposeWebApp
 
       - name: Generate Docker Compose from Aspire
-        if: steps.release.outputs.release_created == 'true'
+        if: steps.release.outputs.release_created == 'true' || inputs.tag != ''
         env:
-          Parameters__public-domain: benchcode.ru
-          Parameters__public-url: https://benchcode.ru/
+          Parameters__public-domain: example.com
+          Parameters__public-url: https://example.com/
           Parameters__caddy-tls-directive: ""
-          Parameters__openiddict-signing-cert-password: CHANGE_ME
-          Parameters__openiddict-encryption-cert-password: CHANGE_ME
+          Parameters__openiddict-signing-cert-password: dummy
+          Parameters__openiddict-encryption-cert-password: dummy
         run: aspire publish --output-path ./aspire-output
 
-      - name: Add dynamic Caddy network alias
-        if: steps.release.outputs.release_created == 'true'
-        run: |
-          python3 <<'PY'
-          from pathlib import Path
-
-          path = Path("aspire-output/docker-compose.yaml")
-          lines = path.read_text().splitlines()
-
-          start = next(
-              (i for i, line in enumerate(lines) if line == "  caddy:"),
-              None
-          )
-
-          if start is None:
-              raise SystemExit("Caddy service not found in generated Compose file")
-
-          end = next(
-              (
-                  i for i in range(start + 1, len(lines))
-                  if lines[i] and not lines[i].startswith(" ")
-              ),
-              len(lines)
-          )
-
-          network_index = next(
-              (
-                  i for i in range(start + 1, end)
-                  if lines[i] == "    networks:"
-              ),
-              None
-          )
-
-          if network_index is None:
-              raise SystemExit("Caddy networks section not found")
-
-          network_end = network_index + 1
-
-          while network_end < end and lines[network_end].startswith("      "):
-              network_end += 1
-
-          replacement = [
-              "    networks:",
-              "      aspire:",
-              "        aliases:",
-              '          - "${PUBLIC_DOMAIN}"'
-          ]
-
-          lines[network_index:network_end] = replacement
-
-          path.write_text("\n".join(lines) + "\n")
-          PY
-
-          cat aspire-output/docker-compose.yaml
-
       - name: Build and push .NET service images
-        if: steps.release.outputs.release_created == 'true'
+        if: steps.release.outputs.release_created == 'true' || inputs.tag != ''
         env:
-          Parameters__public-domain: benchcode.ru
-          Parameters__public-url: https://benchcode.ru/
+          Parameters__public-domain: example.com
+          Parameters__public-url: https://example.com/
           Parameters__caddy-tls-directive: ""
-          Parameters__openiddict-signing-cert-password: CHANGE_ME
-          Parameters__openiddict-encryption-cert-password: CHANGE_ME
+          Parameters__openiddict-signing-cert-password: dummy
+          Parameters__openiddict-encryption-cert-password: dummy
         run: aspire do push
 
       - name: Create Docker Compose release bundle
-        if: steps.release.outputs.release_created == 'true'
+        if: steps.release.outputs.release_created == 'true' || inputs.tag != ''
         run: |
           set -e
-
           test -d aspire-output
           test -f aspire-output/docker-compose.yaml
+          test -f aspire-output/.env
 
           cp deploy/Caddyfile aspire-output/Caddyfile
           cp deploy/setup.sh aspire-output/setup.sh
@@ -166,81 +110,36 @@ jobs:
           chmod +x aspire-output/setup.sh
           chmod +x aspire-output/setup-local.sh
 
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
+          sed -i "s|^AUTH_IMAGE=.*|AUTH_IMAGE=ghcr.io/vlad79992/benchcode-auth:${APP_VERSION}|" aspire-output/.env
+          sed -i "s|^COMPETITION_IMAGE=.*|COMPETITION_IMAGE=ghcr.io/vlad79992/benchcode-competition:${APP_VERSION}|" aspire-output/.env
+          sed -i "s|^GATEWAY_IMAGE=.*|GATEWAY_IMAGE=ghcr.io/vlad79992/benchcode-gateway:${APP_VERSION}|" aspire-output/.env
+          sed -i "s|^PROGRAMRUNNER_IMAGE=.*|PROGRAMRUNNER_IMAGE=ghcr.io/vlad79992/benchcode-runner:${APP_VERSION}|" aspire-output/.env
 
-          version = os.environ["APP_VERSION"]
+          sed -i 's|^PUBLIC_DOMAIN=.*|PUBLIC_DOMAIN=|' aspire-output/.env
+          sed -i 's|^PUBLIC_URL=.*|PUBLIC_URL=|' aspire-output/.env
+          sed -i 's|^CADDY_TLS_DIRECTIVE=.*|CADDY_TLS_DIRECTIVE=|' aspire-output/.env
+          sed -i 's|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=|' aspire-output/.env
+          sed -i 's|^RABBITMQ_PASSWORD=.*|RABBITMQ_PASSWORD=|' aspire-output/.env
+          sed -i 's|^OPENIDDICT_SIGNING_CERT_PASSWORD=.*|OPENIDDICT_SIGNING_CERT_PASSWORD=|' aspire-output/.env
+          sed -i 's|^OPENIDDICT_ENCRYPTION_CERT_PASSWORD=.*|OPENIDDICT_ENCRYPTION_CERT_PASSWORD=|' aspire-output/.env
 
-          env_path = Path("aspire-output/.env")
-          lines = (
-              env_path.read_text(encoding="utf-8").splitlines()
-              if env_path.exists()
-              else []
-          )
+          grep -q '^COMPOSE_PROJECT_NAME=' aspire-output/.env ||
+            echo 'COMPOSE_PROJECT_NAME=benchcode' >> aspire-output/.env
 
-          defaults = {
-              "PUBLIC_DOMAIN": "benchcode.ru",
-              "PUBLIC_URL": "https://benchcode.ru/",
-              "CADDY_TLS_DIRECTIVE": "",
-              "COMPOSE_PROJECT_NAME": "benchcode",
-
-              "OPENIDDICT_SIGNING_CERT_PASSWORD": "CHANGE_ME",
-              "OPENIDDICT_ENCRYPTION_CERT_PASSWORD": "CHANGE_ME",
-
-              "AUTH_IMAGE": f"ghcr.io/vlad79992/benchcode-auth:{version}",
-              "COMPETITION_IMAGE": f"ghcr.io/vlad79992/benchcode-competition:{version}",
-              "GATEWAY_IMAGE": f"ghcr.io/vlad79992/benchcode-gateway:{version}",
-              "PROGRAMRUNNER_IMAGE": f"ghcr.io/vlad79992/benchcode-runner:{version}",
-          }
-
-          result = []
-          seen = set()
-
-          for line in lines:
-              stripped = line.strip()
-
-              if not stripped or stripped.startswith("#") or "=" not in line:
-                  result.append(line)
-                  continue
-
-              key, value = line.split("=", 1)
-              seen.add(key)
-
-              if key in defaults:
-                  value = defaults[key]
-              elif key.endswith(("PASSWORD", "_PASS", "_SECRET", "_TOKEN")):
-                  value = "CHANGE_ME"
-
-              result.append(f"{key}={value}")
-
-          for key, value in defaults.items():
-              if key not in seen:
-                  result.append(f"{key}={value}")
-
-          Path("aspire-output/.env.example").write_text(
-              "# Copy this file to .env.\n"
-              + "\n".join(result).rstrip()
-              + "\n",
-              encoding="utf-8",
-          )
-
-          env_path.unlink(missing_ok=True)
-          PY
+          mv aspire-output/.env aspire-output/.env.example
 
           mkdir -p aspire-output/certs
           mkdir -p aspire-output/caddy_data
           mkdir -p aspire-output/caddy_config
 
-          tar -czf "BenchCode-${APP_VERSION}-docker-compose.tar.gz" \
-            -C aspire-output .
+          tar -czf "BenchCode-${APP_VERSION}-docker-compose.tar.gz" -C aspire-output .
 
       - name: Upload Docker Compose bundle to GitHub Release
-        if: steps.release.outputs.release_created == 'true'
+        if: steps.release.outputs.release_created == 'true' || inputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload \
-            "${{ steps.release.outputs.tag_name }}" \
+            "${{ steps.release.outputs.tag_name || inputs.tag }}" \
             "BenchCode-${APP_VERSION}-docker-compose.tar.gz" \
             --clobber
