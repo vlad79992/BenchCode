@@ -1,3 +1,4 @@
+
 name: Release and publish Docker images
 
 on:
@@ -65,6 +66,7 @@ jobs:
         if: steps.release.outputs.release_created == 'true'
         run: |
           mkdir -p BenchCode.Gateway/wwwroot
+
           docker buildx build \
             --progress=plain \
             --file BenchCode.ComposeWebApp/Dockerfile \
@@ -78,6 +80,7 @@ jobs:
         env:
           Parameters__public-domain: benchcode.ru
           Parameters__public-url: https://benchcode.ru/
+          Parameters__caddy-tls-directive: ""
           Parameters__openiddict-signing-cert-password: CHANGE_ME
           Parameters__openiddict-encryption-cert-password: CHANGE_ME
         run: aspire publish --output-path ./aspire-output
@@ -87,6 +90,7 @@ jobs:
         env:
           Parameters__public-domain: benchcode.ru
           Parameters__public-url: https://benchcode.ru/
+          Parameters__caddy-tls-directive: ""
           Parameters__openiddict-signing-cert-password: CHANGE_ME
           Parameters__openiddict-encryption-cert-password: CHANGE_ME
         run: aspire do push
@@ -101,8 +105,11 @@ jobs:
 
           cp deploy/Caddyfile aspire-output/Caddyfile
           cp deploy/setup.sh aspire-output/setup.sh
+          cp deploy/setup-local.sh aspire-output/setup-local.sh
           cp deploy/README.md aspire-output/README.md
+
           chmod +x aspire-output/setup.sh
+          chmod +x aspire-output/setup-local.sh
 
           # Generate a safe .env.example with the exact image tags
           # from the current release.
@@ -119,6 +126,8 @@ jobs:
           defaults = {
               "PUBLIC_DOMAIN": "benchcode.ru",
               "PUBLIC_URL": "https://benchcode.ru/",
+              "CADDY_TLS_DIRECTIVE": "",
+
               "OPENIDDICT_SIGNING_CERT_PASSWORD": "CHANGE_ME",
               "OPENIDDICT_ENCRYPTION_CERT_PASSWORD": "CHANGE_ME",
 
@@ -153,7 +162,7 @@ jobs:
                   result.append(f"{key}={value}")
 
           Path("aspire-output/.env.example").write_text(
-              "# Copy this file to .env and configure your domain.\n"
+              "# Copy this file to .env and configure your environment.\n"
               + "\n".join(result).rstrip() + "\n",
               encoding="utf-8",
           )
@@ -166,9 +175,12 @@ jobs:
               print(f"{key}={value}")
           PY
 
-          mkdir -p aspire-output/certs aspire-output/caddy_data aspire-output/caddy_config
+          mkdir -p aspire-output/certs
+          mkdir -p aspire-output/caddy_data
+          mkdir -p aspire-output/caddy_config
 
-          tar -czf "BenchCode-${APP_VERSION}-docker-compose.tar.gz" -C aspire-output .
+          tar -czf "BenchCode-${APP_VERSION}-docker-compose.tar.gz" \
+            -C aspire-output .
 
       - name: Upload Docker Compose bundle to GitHub Release
         if: steps.release.outputs.release_created == 'true'

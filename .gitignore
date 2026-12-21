@@ -15,3 +15,7 @@ CoverageReport
 **/.DS_STORE
 .DS_Store
 aspire-output/
+.env
+/certs/
+/caddy_data/
+/caddy_config/

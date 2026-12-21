@@ -154,6 +154,7 @@ else
     // to the generated .env file; the release setup script fills the secrets.
     var publicDomain = builder.AddParameter("public-domain");
     var publicUrl = builder.AddParameter("public-url");
+    var caddyTlsDirective = builder.AddParameter("caddy-tls-directive");
     var signingCertificatePassword = builder.AddParameter(
         "openiddict-signing-cert-password", secret: true);
     var encryptionCertificatePassword = builder.AddParameter(
@@ -213,7 +214,8 @@ else
         .WithEnvironment("ASPNETCORE_HTTP_PORTS", "8080")
         .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Production")
         .WithEnvironment("ASPNETCORE_FORWARDEDHEADERS_ENABLED", "true")
-        .WithEnvironment("OpenIddict__Issuer", publicUrl);
+        .WithEnvironment("OpenIddict__Issuer", publicUrl)
+        .WithEnvironment("SSL_CERT_FILE", "/certs/ca-bundle.crt");
 
     // Mount the two production OpenIddict certificates into AuthService.
     authService.PublishAsDockerComposeService((_, service) =>
@@ -267,6 +269,15 @@ else
     gateway.PublishAsDockerComposeService((_, service) =>
     {
         service.Restart = "unless-stopped";
+
+        service.AddVolume(new Volume
+        {
+            Name = "gateway-ca-bundle",
+            Type = "bind",
+            Source = "./certs/ca-bundle.crt",
+            Target = "/certs/ca-bundle.crt",
+            ReadOnly = true
+        });
     });
 
     // Caddy obtains and renews the public TLS certificate. It routes the OIDC
@@ -275,6 +286,7 @@ else
     var caddy = builder.AddContainer("caddy", "caddy:2-alpine")
         .WithContainerNetworkAlias("benchcode.ru")
         .WithEnvironment("PUBLIC_DOMAIN", publicDomain)
+        .WithEnvironment("CADDY_TLS_DIRECTIVE", caddyTlsDirective)
         .WaitFor(gateway)
         .WaitFor(authService);
 
