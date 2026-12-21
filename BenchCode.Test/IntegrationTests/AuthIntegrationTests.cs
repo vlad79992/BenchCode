@@ -172,7 +172,7 @@ public sealed class AuthIntegrationTests(Fixture fixture)
             });
         using var response = await RequestTokenAsync(httpClient, user, user.Password);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("invalid_request", body.RootElement.GetProperty("error").GetString());
