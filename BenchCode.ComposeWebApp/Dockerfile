@@ -26,6 +26,7 @@ RUN --mount=type=cache,target=/root/.cache \
     --mount=type=cache,target=/root/.kotlin \
     --mount=type=cache,target=/app/build \
     set -eu; \
+    find /root/.cache /root/.kotlin /tmp -name "*.lock" -delete 2>/dev/null || true; \
     case "$COMPOSE_WASM_VARIANT" in \
       debug) task="_webApp_buildWasmJsAppWasmJsDebug" ;; \
       release) task="_webApp_buildWasmJsAppWasmJsRelease" ;; \
