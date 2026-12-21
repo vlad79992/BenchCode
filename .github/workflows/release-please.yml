@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - master
-      - releases
 
 permissions:
   contents: write
