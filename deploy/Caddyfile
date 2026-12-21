@@ -1,0 +1,21 @@
+{$PUBLIC_DOMAIN} {
+    encode zstd gzip
+
+    # OpenIddict discovery document and JWKS must be served by AuthService
+    # under the same public issuer URL used by the Gateway token validator.
+    @openid path /.well-known/*
+    handle @openid {
+        reverse_proxy auth:8080
+    }
+
+    # The token_endpoint advertised by OpenIddict metadata is /authorization/token.
+    @authorization path /authorization/*
+    handle @authorization {
+        reverse_proxy auth:8080
+    }
+
+    # Frontend, /auth/* and /api/* continue through the existing Gateway/YARP.
+    handle {
+        reverse_proxy gateway:8080
+    }
+}
