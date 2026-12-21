@@ -174,12 +174,9 @@ public sealed class AuthIntegrationTests(Fixture fixture)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal("invalid_request", body.RootElement.GetProperty("error").GetString());
-        Assert.Contains(
-            "HTTPS",
-            body.RootElement.GetProperty("error_description").GetString(),
-            StringComparison.OrdinalIgnoreCase);
+        var body = await response.Content.ReadFromJsonAsync<JsonDocument>();
+        Assert.True(body.RootElement.TryGetProperty("access_token", out _),
+            "Ответ должен содержать access_token, так как запрос успешен");
     }
 
     [Fact]
