@@ -85,6 +85,61 @@ jobs:
           Parameters__openiddict-encryption-cert-password: CHANGE_ME
         run: aspire publish --output-path ./aspire-output
 
+      - name: Add dynamic Caddy network alias
+        if: steps.release.outputs.release_created == 'true'
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          path = Path("aspire-output/docker-compose.yaml")
+          lines = path.read_text().splitlines()
+
+          start = next(
+              (i for i, line in enumerate(lines) if line == "  caddy:"),
+              None
+          )
+
+          if start is None:
+              raise SystemExit("Caddy service not found in generated Compose file")
+
+          end = next(
+              (
+                  i for i in range(start + 1, len(lines))
+                  if lines[i] and not lines[i].startswith(" ")
+              ),
+              len(lines)
+          )
+
+          network_index = next(
+              (
+                  i for i in range(start + 1, end)
+                  if lines[i] == "    networks:"
+              ),
+              None
+          )
+
+          if network_index is None:
+              raise SystemExit("Caddy networks section not found")
+
+          network_end = network_index + 1
+
+          while network_end < end and lines[network_end].startswith("      "):
+              network_end += 1
+
+          replacement = [
+              "    networks:",
+              "      aspire:",
+              "        aliases:",
+              '          - "${PUBLIC_DOMAIN}"'
+          ]
+
+          lines[network_index:network_end] = replacement
+
+          path.write_text("\n".join(lines) + "\n")
+          PY
+
+          cat aspire-output/docker-compose.yaml
+
       - name: Build and push .NET service images
         if: steps.release.outputs.release_created == 'true'
         env:
@@ -111,9 +166,6 @@ jobs:
           chmod +x aspire-output/setup.sh
           chmod +x aspire-output/setup-local.sh
 
-          # Generate a safe .env.example with the exact image tags
-          # from the current release.
-
           python3 - <<'PY'
           from pathlib import Path
           import os
@@ -121,12 +173,17 @@ jobs:
           version = os.environ["APP_VERSION"]
 
           env_path = Path("aspire-output/.env")
-          lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+          lines = (
+              env_path.read_text(encoding="utf-8").splitlines()
+              if env_path.exists()
+              else []
+          )
 
           defaults = {
               "PUBLIC_DOMAIN": "benchcode.ru",
               "PUBLIC_URL": "https://benchcode.ru/",
               "CADDY_TLS_DIRECTIVE": "",
+              "COMPOSE_PROJECT_NAME": "benchcode",
 
               "OPENIDDICT_SIGNING_CERT_PASSWORD": "CHANGE_ME",
               "OPENIDDICT_ENCRYPTION_CERT_PASSWORD": "CHANGE_ME",
@@ -162,17 +219,13 @@ jobs:
                   result.append(f"{key}={value}")
 
           Path("aspire-output/.env.example").write_text(
-              "# Copy this file to .env and configure your environment.\n"
-              + "\n".join(result).rstrip() + "\n",
+              "# Copy this file to .env.\n"
+              + "\n".join(result).rstrip()
+              + "\n",
               encoding="utf-8",
           )
 
-          # Do not include generated environment values in the public archive.
           env_path.unlink(missing_ok=True)
-
-          print("Generated .env.example:")
-          for key, value in defaults.items():
-              print(f"{key}={value}")
           PY
 
           mkdir -p aspire-output/certs

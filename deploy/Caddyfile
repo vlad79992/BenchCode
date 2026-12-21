@@ -4,19 +4,16 @@
 
     encode zstd gzip
 
-    # OpenIddict discovery document and JWKS.
     @openid path /.well-known/*
     handle @openid {
         reverse_proxy auth:8080
     }
 
-    # OpenIddict token endpoint.
     @authorization path /authorization/*
     handle @authorization {
         reverse_proxy auth:8080
     }
 
-    # Frontend and API requests.
     handle {
         reverse_proxy gateway:8080
     }
