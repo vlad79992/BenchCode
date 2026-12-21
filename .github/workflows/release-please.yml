@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - master
-      - releases
 
 permissions:
   contents: write
@@ -34,7 +33,7 @@ jobs:
         uses: googleapis/release-please-action@v5
         with:
           release-type: simple
-          target-branch: releases
+          target-branch: master
 
       - name: Export release version
         if: steps.release.outputs.release_created == 'true'
@@ -161,6 +160,7 @@ jobs:
           cp deploy/Caddyfile aspire-output/Caddyfile
           cp deploy/setup.sh aspire-output/setup.sh
           cp deploy/setup-local.sh aspire-output/setup-local.sh
+          cp deploy/setup-local.ps1 aspire-output/setup-local.ps1
           cp deploy/README.md aspire-output/README.md
 
           chmod +x aspire-output/setup.sh
