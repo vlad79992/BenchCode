@@ -79,7 +79,7 @@ jobs:
           Parameters__public-url: https://benchcode.example.com/
           Parameters__openiddict-signing-cert-password: CHANGE_ME
           Parameters__openiddict-encryption-cert-password: CHANGE_ME
-        run: aspire publish
+        run: aspire publish --output-path ./aspire-output
 
       - name: Build and push .NET service images
         if: steps.release.outputs.release_created == 'true'
