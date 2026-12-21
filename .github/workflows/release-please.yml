@@ -1,5 +1,4 @@
-
-name: Release Please
+name: Release and publish Docker images
 
 on:
   push:
@@ -10,14 +9,139 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
+  packages: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Create Release
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Run tests
+        run: dotnet test BenchCode.slnx --configuration Release
+
+      - name: Create or update Release PR
+        id: release
         uses: googleapis/release-please-action@v5
         with:
           release-type: simple
           target-branch: master
+
+      - name: Export release version
+        if: steps.release.outputs.release_created == 'true'
+        run: echo "APP_VERSION=${{ steps.release.outputs.tag_name }}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        if: steps.release.outputs.release_created == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Install Aspire CLI
+        if: steps.release.outputs.release_created == 'true'
+        run: |
+          curl -sSL https://aspire.dev/install.sh | bash
+          echo "$HOME/.aspire/bin" >> "$GITHUB_PATH"
+
+      - name: Show Aspire CLI version
+        if: steps.release.outputs.release_created == 'true'
+        run: aspire --version
+
+      - name: Log in to GitHub Container Registry
+        if: steps.release.outputs.release_created == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build Kotlin/Wasm Release frontend
+        if: steps.release.outputs.release_created == 'true'
+        run: |
+          mkdir -p BenchCode.Gateway/wwwroot
+          docker buildx build \
+            --progress=plain \
+            --file BenchCode.ComposeWebApp/Dockerfile \
+            --target frontend-export \
+            --build-arg COMPOSE_WASM_VARIANT=release \
+            --output type=local,dest=BenchCode.Gateway/wwwroot \
+            BenchCode.ComposeWebApp
+
+      - name: Generate Docker Compose from Aspire
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          Parameters__public-domain: benchcode.example.com
+          Parameters__public-url: https://benchcode.example.com/
+          Parameters__openiddict-signing-cert-password: CHANGE_ME
+          Parameters__openiddict-encryption-cert-password: CHANGE_ME
+        run: aspire publish
+
+      - name: Build and push .NET service images
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          Parameters__public-domain: benchcode.example.com
+          Parameters__public-url: https://benchcode.example.com/
+          Parameters__openiddict-signing-cert-password: CHANGE_ME
+          Parameters__openiddict-encryption-cert-password: CHANGE_ME
+        run: aspire do push
+
+      - name: Create Docker Compose release bundle
+        if: steps.release.outputs.release_created == 'true'
+        run: |
+          test -d aspire-output
+          test -f aspire-output/docker-compose.yaml
+          cp deploy/Caddyfile aspire-output/Caddyfile
+          cp deploy/setup.sh aspire-output/setup.sh
+          cp deploy/README.md aspire-output/README.md
+          chmod +x aspire-output/setup.sh
+
+          # Aspire emits all Compose parameter names in .env. Never ship any
+          # generated credentials in a public GitHub Release asset.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          env_path = Path("aspire-output/.env")
+          lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
+          result = []
+          seen = set()
+          for line in lines:
+              stripped = line.strip()
+              if not stripped or stripped.startswith("#") or "=" not in line:
+                  result.append(line)
+                  continue
+              key, value = line.split("=", 1)
+              seen.add(key)
+              if key.endswith(("PASSWORD", "_PASS", "_SECRET", "_TOKEN")):
+                  value = "CHANGE_ME"
+              result.append(f"{key}={value}")
+
+          defaults = {
+              "PUBLIC_DOMAIN": "benchcode.example.com",
+              "PUBLIC_URL": "https://benchcode.example.com/",
+              "OPENIDDICT_SIGNING_CERT_PASSWORD": "CHANGE_ME",
+              "OPENIDDICT_ENCRYPTION_CERT_PASSWORD": "CHANGE_ME",
+          }
+          for key, value in defaults.items():
+              if key not in seen:
+                  result.append(f"{key}={value}")
+
+          Path("aspire-output/.env.example").write_text(
+              "# Copy to .env and set PUBLIC_DOMAIN / PUBLIC_URL before starting.\n"
+              + "\n".join(result).rstrip() + "\n",
+              encoding="utf-8",
+          )
+          env_path.unlink(missing_ok=True)
+          PY
+
+          mkdir -p aspire-output/certs aspire-output/caddy_data aspire-output/caddy_config
+          tar -czf "BenchCode-${APP_VERSION}-docker-compose.tar.gz" -C aspire-output .
+
+      - name: Upload Docker Compose bundle to GitHub Release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ steps.release.outputs.tag_name }}" "BenchCode-${APP_VERSION}-docker-compose.tar.gz" --clobber

@@ -14,3 +14,4 @@ CoverageReport
 **.csproj.user
 **/.DS_STORE
 .DS_Store
+aspire-output/
