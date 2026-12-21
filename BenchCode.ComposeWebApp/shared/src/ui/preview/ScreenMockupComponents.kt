@@ -90,14 +90,13 @@ internal fun MockupTheme(content: @Composable () -> Unit) {
 internal fun ScreenMockup(
     solutions: Boolean = false,
     homeMode: Boolean? = null,
-    onOpenSettings: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     MockupTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                AppTopBar(solutions, homeMode, onOpenSettings, onBack)
+                AppTopBar(solutions, homeMode, onBack)
                 HorizontalDivider(color = ScreenColors.border)
                 BoxWithConstraints(
                     Modifier.fillMaxWidth()
@@ -121,12 +120,16 @@ internal fun ScreenMockup(
 }
 
 @Composable
-internal fun ProfileBadge() {
+internal fun ProfileBadge(name: String? = null) {
+    val initials =
+        name.orEmpty().split(' ').filter(String::isNotBlank).take(2).joinToString("") {
+            it.take(1).uppercase()
+        }
     Box(
         Modifier.size(44.dp).background(ScreenColors.profile, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text("БК", style = MaterialTheme.typography.bodySmall)
+        Text(initials.ifBlank { "БК" }, style = MaterialTheme.typography.bodySmall)
     }
 }
 

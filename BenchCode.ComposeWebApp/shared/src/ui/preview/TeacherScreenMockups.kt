@@ -148,11 +148,10 @@ internal fun CompetitionManagementContent(
     deadline: String?,
     onLeaderboard: () -> Unit,
     onEdit: (() -> Unit)? = null,
-    onOpenSettings: (() -> Unit)? = null,
     sample: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ScreenMockup(onOpenSettings = onOpenSettings) {
+    ScreenMockup {
         MockupTitle(title, "$competitions / Управление")
         CopyCompetitionBanner(code, onLeaderboard, onEdit, deadline, sample)
         content()

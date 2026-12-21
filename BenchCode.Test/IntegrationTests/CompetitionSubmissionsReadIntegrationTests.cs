@@ -24,6 +24,63 @@ namespace BenchCode.Test.IntegrationTests;
 public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
 {
     [Fact]
+    public async Task MySubmissions_ReturnsOnlyOwnSubmissionsAndFiltersByTask()
+    {
+        var userId = Guid.NewGuid().ToString();
+        var competitionId = Competition.GenerateId();
+        var version = new CompetitionVersion
+        {
+            CompetitionId = competitionId,
+            VersionNumber = 1,
+            Name = "My submissions"
+        };
+        var firstTask = new CompetitionTask
+        {
+            CompetitionVersionId = version.Id,
+            OrderNo = 1,
+            Name = "First"
+        };
+        var secondTask = new CompetitionTask
+        {
+            CompetitionVersionId = version.Id,
+            OrderNo = 2,
+            Name = "Second"
+        };
+        var earlier = CreateAcceptedSubmission(competitionId, firstTask.Id, userId);
+        earlier.SubmittedAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var latest = CreateAcceptedSubmission(competitionId, secondTask.Id, userId);
+        var otherUser = CreateAcceptedSubmission(competitionId, firstTask.Id, "other-user");
+
+        await using (var scope = fixture.CompetitionFactory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CompetitionDbContext>();
+            db.Competitions.Add(new Competition
+            {
+                Id = competitionId,
+                CreatorId = userId,
+                Status = CompetitionStatus.Published,
+                Version = 1
+            });
+            db.CompetitionVersions.Add(version);
+            db.Tasks.AddRange(firstTask, secondTask);
+            db.Submissions.AddRange(earlier, latest, otherUser);
+            await db.SaveChangesAsync();
+        }
+
+        using var client = CreateClient(userId);
+        using var all = JsonDocument.Parse(await client.GetStringAsync("/internal/me/submissions"));
+        var rows = all.RootElement.EnumerateArray().ToArray();
+        Assert.Equal(new[] { latest.Id, earlier.Id }, rows.Select(row => row.GetProperty("id").GetGuid()));
+        Assert.Equal("Second", rows[0].GetProperty("taskName").GetString());
+        Assert.Equal("My submissions", rows[0].GetProperty("competitionName").GetString());
+
+        using var filtered = JsonDocument.Parse(await client.GetStringAsync(
+            $"/internal/me/submissions?taskId={firstTask.Id}"));
+        var row = Assert.Single(filtered.RootElement.EnumerateArray());
+        Assert.Equal(earlier.Id, row.GetProperty("id").GetGuid());
+    }
+
+    [Fact]
     public async Task Leaderboard_ReturnsAllFinishedSubmissionsAndHidesHiddenParticipants()
     {
         var competitionId = Competition.GenerateId();
@@ -110,6 +167,8 @@ public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
             $"/internal/competitions/{competitionId}/leaderboard");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.All(body.RootElement.GetProperty("tasks").EnumerateArray(), task =>
+            Assert.Equal(1, task.GetProperty("totalTests").GetInt32()));
         var rows = body.RootElement.GetProperty("participants").EnumerateArray().ToArray();
         Assert.Equal(3, rows.Length);
         Assert.DoesNotContain(rows, row => row.GetProperty("userId").GetString() == "hidden");
@@ -124,12 +183,16 @@ public sealed class CompetitionSubmissionsReadIntegrationTests(Fixture fixture)
             item.GetProperty("submissionId").GetGuid() == aliceFirst.Id);
         Assert.Equal(100d, firstAliceSolution.GetProperty("timeMilliseconds").GetDouble());
         Assert.Equal(500L, firstAliceSolution.GetProperty("memoryBytes").GetInt64());
+        Assert.Equal(1, firstAliceSolution.GetProperty("passedTests").GetInt32());
         Assert.False(firstAliceSolution.TryGetProperty("runs", out _));
+        Assert.False(firstAliceSolution.TryGetProperty("code", out _));
 
         var bob = Assert.Single(rows, row => row.GetProperty("userId").GetString() == "bob");
         var bobSubmissions = bob.GetProperty("submissions").EnumerateArray().ToArray();
         Assert.Equal(2, bobSubmissions.Length);
-        Assert.Contains(bobSubmissions, item => item.GetProperty("verdict").GetInt32() == (int)SharedVerdict.WA);
+        var wrong = Assert.Single(bobSubmissions, item =>
+            item.GetProperty("verdict").GetInt32() == (int)SharedVerdict.WA);
+        Assert.Equal(0, wrong.GetProperty("passedTests").GetInt32());
         Assert.DoesNotContain(bobSubmissions, item =>
             item.GetProperty("taskId").GetGuid() == secondTask.Id);
     }

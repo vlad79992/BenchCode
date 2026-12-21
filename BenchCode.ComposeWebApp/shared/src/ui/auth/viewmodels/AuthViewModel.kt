@@ -29,7 +29,14 @@ internal data class AuthState(
     operator fun get(field: AuthField): String = fields[field].orEmpty()
 }
 
-internal class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
+internal class RegistrationDraft {
+    var fields: Map<AuthField, String> = emptyMap()
+}
+
+internal class AuthViewModel(
+    private val repository: AuthRepository,
+    private val registrationDraft: RegistrationDraft,
+) : ViewModel() {
     private val mutableState = MutableStateFlow(AuthState(submitting = true))
     val state = mutableState.asStateFlow()
 
@@ -58,6 +65,22 @@ internal class AuthViewModel(private val repository: AuthRepository) : ViewModel
                 offerLogin = false,
             )
         }
+    }
+
+    fun restoreRegistrationDraft() {
+        mutableState.update { it.copy(fields = registrationDraft.fields + it.fields) }
+    }
+
+    fun editRegistrationProfile(field: AuthField, value: String) {
+        when (field) {
+            AuthField.FirstName,
+            AuthField.LastName,
+            AuthField.Email ->
+                registrationDraft.fields = registrationDraft.fields + (field to value)
+            AuthField.Password,
+            AuthField.Confirmation -> Unit
+        }
+        edit(field, value)
     }
 
     fun prefillEmail(email: String) {
@@ -128,6 +151,7 @@ internal class AuthViewModel(private val repository: AuthRepository) : ViewModel
         viewModelScope.launch {
             try {
                 action()
+                registrationDraft.fields = emptyMap()
                 mutableState.value = AuthState(authenticated = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled

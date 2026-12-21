@@ -1,4 +1,6 @@
+using BenchCode.CompetitionService.Entities;
 using BenchCode.Shared;
+using BenchCode.Shared.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using CompetitionTask = BenchCode.CompetitionService.Entities.Task;
@@ -56,7 +58,10 @@ public sealed class TasksReadController(CompetitionDbContext db) : ControllerBas
                 task.Description,
                 task.TimeLimitMs,
                 task.MemoryLimitMb,
-                task.IsArchived))
+                task.AllowedLanguages,
+                task.IsArchived,
+                task.Submissions.Any(submission => submission.UserId == userId &&
+                    submission.Status == SubmissionStatus.Finished && submission.Verdict == Verdict.OK)))
             .ToListAsync(cancellationToken);
 
         return Ok(result);
@@ -81,7 +86,10 @@ public sealed class TasksReadController(CompetitionDbContext db) : ControllerBas
                 item.Description,
                 item.TimeLimitMs,
                 item.MemoryLimitMb,
+                item.AllowedLanguages,
                 item.IsArchived,
+                IsSolved = item.Submissions.Any(submission => submission.UserId == userId &&
+                    submission.Status == SubmissionStatus.Finished && submission.Verdict == Verdict.OK),
                 CompetitionId = item.CompetitionVersion!.CompetitionId,
                 Version = item.CompetitionVersion.VersionNumber,
                 CreatorId = item.CompetitionVersion.Competition!.CreatorId,
@@ -105,7 +113,9 @@ public sealed class TasksReadController(CompetitionDbContext db) : ControllerBas
             task.Description,
             task.TimeLimitMs,
             task.MemoryLimitMb,
-            task.IsArchived));
+            task.AllowedLanguages,
+            task.IsArchived,
+            task.IsSolved));
     }
 
     public sealed record TaskResponse(
@@ -117,5 +127,7 @@ public sealed class TasksReadController(CompetitionDbContext db) : ControllerBas
         string? Description,
         int TimeLimitMs,
         int MemoryLimitMb,
-        bool IsArchived);
+        int[] AllowedLanguages,
+        bool IsArchived,
+        bool IsSolved);
 }

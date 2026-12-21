@@ -48,6 +48,9 @@ public sealed class TasksCreateController(CompetitionDbContext db) : ControllerB
         if (currentVersion.Tasks.Any(task => task.OrderNo == request.OrderNo))
             return Conflict("Another task already uses this order number.");
 
+        if (request.AllowedLanguages is not null && !CompetitionTask.ValidLanguages(request.AllowedLanguages))
+            return BadRequest("Select one or more distinct supported languages.");
+
         var versionClone = CompetitionVersionCloner.Clone(
             currentVersion,
             competition.Version + 1);
@@ -61,7 +64,8 @@ public sealed class TasksCreateController(CompetitionDbContext db) : ControllerB
                 ? null
                 : request.Description.Trim(),
             TimeLimitMs = request.TimeLimitMs,
-            MemoryLimitMb = request.MemoryLimitMb
+            MemoryLimitMb = request.MemoryLimitMb,
+            AllowedLanguages = request.AllowedLanguages ?? [0, 1, 2]
         };
         newVersion.Tasks.Add(task);
 
@@ -88,6 +92,7 @@ public sealed class TasksCreateController(CompetitionDbContext db) : ControllerB
                 task.Description,
                 task.TimeLimitMs,
                 task.MemoryLimitMb,
+                task.AllowedLanguages,
                 task.IsArchived));
     }
 
@@ -96,7 +101,8 @@ public sealed class TasksCreateController(CompetitionDbContext db) : ControllerB
         [Range(0, int.MaxValue)] int OrderNo,
         string? Description = null,
         [Range(1, int.MaxValue)] int TimeLimitMs = 1000,
-        [Range(1, int.MaxValue)] int MemoryLimitMb = 256);
+        [Range(1, int.MaxValue)] int MemoryLimitMb = 256,
+        int[]? AllowedLanguages = null);
 
     public sealed record TaskCreatedResponse(
         Guid Id,
@@ -107,5 +113,6 @@ public sealed class TasksCreateController(CompetitionDbContext db) : ControllerB
         string? Description,
         int TimeLimitMs,
         int MemoryLimitMb,
+        int[] AllowedLanguages,
         bool IsArchived);
 }

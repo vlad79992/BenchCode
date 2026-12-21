@@ -2,6 +2,7 @@ package org.codebench.composewebapp.ui.competition
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -9,11 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.codebench.composewebapp.ui.theme.AppTheme
@@ -35,8 +32,7 @@ private val keywords =
                 "$managedKeywords async await bool decimal foreach internal namespace override string using var",
             2 to
                 "$managedKeywords boolean extends implements import instanceof package synchronized throws",
-            3 to cKeywords,
-            4 to
+            3 to
                 "and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield",
         )
         .mapValues { (_, words) -> words.split(" ").toSet() }
@@ -68,45 +64,40 @@ private val darkCodeColors =
     )
 
 @Composable
-internal fun codeHighlighting(language: Int?): VisualTransformation {
+internal fun codeHighlighting(language: Int?): OutputTransformation? {
     val colors =
         if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) darkCodeColors
         else lightCodeColors
     return remember(language, colors) {
         val words = keywords[language]
-        if (words == null) VisualTransformation.None
+        if (words == null) null
         else
-            VisualTransformation { source ->
+            OutputTransformation {
                 val tokens =
                     when (language) {
-                        0,
-                        3 -> cTokens
-                        4 -> pythonTokens
+                        0 -> cTokens
+                        3 -> pythonTokens
                         else -> managedTokens
                     }
-                val highlighted = buildAnnotatedString {
-                    append(source)
-                    tokens.findAll(source.text).forEach { match ->
-                        val token = match.value.trimStart()
-                        val style =
-                            when {
-                                token.startsWith("//") ||
-                                    token.startsWith("/*") ||
-                                    (language == 4 && token.startsWith("#")) ->
-                                    SpanStyle(color = colors.comment)
-                                token.startsWith("\"") || token.startsWith("'") ->
-                                    SpanStyle(color = colors.string)
-                                token.firstOrNull()?.isDigit() == true ->
-                                    SpanStyle(color = colors.number)
-                                token.startsWith("#") -> SpanStyle(color = colors.directive)
-                                token in words ->
-                                    SpanStyle(color = colors.keyword, fontWeight = FontWeight.Bold)
-                                else -> null
-                            }
-                        if (style != null) addStyle(style, match.range.first, match.range.last + 1)
-                    }
+                tokens.findAll(asCharSequence()).forEach { match ->
+                    val token = match.value.trimStart()
+                    val style =
+                        when {
+                            token.startsWith("//") ||
+                                token.startsWith("/*") ||
+                                (language == 3 && token.startsWith("#")) ->
+                                SpanStyle(color = colors.comment)
+                            token.startsWith("\"") || token.startsWith("'") ->
+                                SpanStyle(color = colors.string)
+                            token.firstOrNull()?.isDigit() == true ->
+                                SpanStyle(color = colors.number)
+                            token.startsWith("#") -> SpanStyle(color = colors.directive)
+                            token in words ->
+                                SpanStyle(color = colors.keyword, fontWeight = FontWeight.Bold)
+                            else -> null
+                        }
+                    if (style != null) addStyle(style, match.range.first, match.range.last + 1)
                 }
-                TransformedText(highlighted, OffsetMapping.Identity)
             }
     }
 }
@@ -116,8 +107,7 @@ internal fun starterCode(language: Int): String =
         0 -> "#include <iostream>\n\nint main() {\n    return 0;\n}\n"
         1 -> "using System;\n\nclass Program {\n    static void Main() {\n    }\n}\n"
         2 -> "public class Main {\n    public static void main(String[] args) {\n    }\n}\n"
-        3 -> "#include <stdio.h>\n\nint main(void) {\n    return 0;\n}\n"
-        4 -> "def main():\n    pass\n\nif __name__ == \"__main__\":\n    main()\n"
+        3 -> "def main():\n    pass\n\nif __name__ == \"__main__\":\n    main()\n"
         else -> ""
     }
 

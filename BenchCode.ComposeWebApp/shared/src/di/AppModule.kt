@@ -1,7 +1,5 @@
 package org.codebench.composewebapp.di
 
-import io.ktor.client.HttpClient
-
 import org.codebench.composewebapp.data.auth.AuthRepository
 import org.codebench.composewebapp.data.competition.CompetitionRepository
 import org.codebench.composewebapp.data.settings.UserPreferencesRepository
@@ -11,6 +9,7 @@ import org.codebench.composewebapp.ui.auth.LoginScreen
 import org.codebench.composewebapp.ui.auth.RegistrationPasswordScreen
 import org.codebench.composewebapp.ui.auth.RegistrationScreen
 import org.codebench.composewebapp.ui.auth.viewmodels.AuthViewModel
+import org.codebench.composewebapp.ui.auth.viewmodels.RegistrationDraft
 import org.codebench.composewebapp.ui.competition.AllSubmissionsScreen
 import org.codebench.composewebapp.ui.competition.CompetitionMainScreen
 import org.codebench.composewebapp.ui.competition.CompetitionSelection
@@ -30,7 +29,8 @@ val appModule = module {
     single { createPlatformHttpClient() }
     single { UserPreferencesRepository(dataStore = get()) }
     single { AuthRepository(get(), get()) }
-    viewModel { AuthViewModel(get()) }
+    single { RegistrationDraft() }
+    viewModel { AuthViewModel(get(), get()) }
     single { CompetitionRepository(get(), get()) }
     viewModel { CompetitionSelectionViewModel(get()) }
     viewModel { (competitionId: String) -> CompetitionMainScreenViewModel(competitionId, get()) }
@@ -60,7 +60,7 @@ val appModule = module {
 
     navigation<AppRoute.MySolutions> {
         val backstack = LocalNavBackStack.current
-        AllSubmissionsScreen(onOpenSettings = { backstack.add(AppRoute.Settings) }) {
+        AllSubmissionsScreen {
             backstack.removeAt(backstack.lastIndex)
         }
     }
