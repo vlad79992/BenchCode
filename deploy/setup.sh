@@ -82,19 +82,6 @@ fi
 mkdir -p certs caddy_data caddy_config
 chmod 700 certs
 
-if [ ! -s certs/ca-bundle.base.crt ]; then
-    docker run --rm \
-        -v "$(pwd)/certs:/certs" \
-        alpine:3.21 sh -ec '
-            apk add --no-cache ca-certificates
-            cp /etc/ssl/certs/ca-certificates.crt /certs/ca-bundle.base.crt
-            chmod 644 /certs/ca-bundle.base.crt
-        '
-fi
-
-cp certs/ca-bundle.base.crt certs/ca-bundle.crt
-chmod 644 certs/ca-bundle.crt
-
 if [ ! -s certs/signing.pfx ] || [ ! -s certs/encryption.pfx ]; then
     docker run --rm \
         -e SIGNING_PASSWORD="$SIGNING_PASSWORD" \

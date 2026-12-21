@@ -25,7 +25,12 @@ var issuer = builder.Configuration["OpenIddict:Issuer"];
 if (!Uri.TryCreate(issuer, UriKind.Absolute, out var issuerUri))
     throw new InvalidOperationException("OpenIddict:Issuer must be configured as an absolute URI.");
 
-builder.Services.AddOpenIddictTokenValidation(issuerUri, "benchcode-api");
+var backchannelAddress = builder.Configuration["Auth:BackchannelAddress"]
+                         ?? builder.Configuration["AUTH_HTTP"];
+builder.Services.AddOpenIddictTokenValidation(
+    issuerUri,
+    "benchcode-api",
+    Uri.TryCreate(backchannelAddress, UriKind.Absolute, out var backchannelUri) ? backchannelUri : null);
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("gateway-user", policy =>
         policy.RequireAuthenticatedUser().RequireClaim(OpenIddictConstants.Claims.Subject));

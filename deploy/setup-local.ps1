@@ -168,27 +168,6 @@ $hostLines += "127.0.0.1 benchcode.test # BenchCode local"
         [Text.Encoding]::ASCII
 )
 
-$CertDirectory = (Resolve-Path ".\certs").Path
-$DockerCertDirectory = $CertDirectory.Replace("\", "/")
-
-if (-not (Test-Path ".\certs\ca-bundle.base.crt")) {
-    Write-Host "Создаю базовый CA bundle..."
-
-    $caScript = @'
-apk add --no-cache ca-certificates
-cp /etc/ssl/certs/ca-certificates.crt /certs/ca-bundle.base.crt
-chmod 644 /certs/ca-bundle.base.crt
-'@
-
-    & docker run --rm `
-        --mount "type=bind,source=$DockerCertDirectory,target=/certs" `
-        alpine:3.21 sh -ec $caScript
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "Не удалось создать CA bundle."
-    }
-}
-
 if (
 -not (Test-Path ".\certs\signing.pfx") -or
         -not (Test-Path ".\certs\encryption.pfx")
@@ -313,78 +292,6 @@ Write-Host "Добавляю сертификат Caddy в Windows..."
 
 if ($LASTEXITCODE -ne 0) {
     throw "Не удалось установить корневой сертификат Caddy."
-}
-
-$BaseBundle = [IO.File]::ReadAllText(
-        (Join-Path $Root "certs\ca-bundle.base.crt")
-)
-
-$CaddyBundle = [IO.File]::ReadAllText($RootCA)
-
-$CombinedBundle = $BaseBundle.TrimEnd() +
-        "`n" +
-        $CaddyBundle.Trim() +
-        "`n"
-
-[IO.File]::WriteAllText(
-        (Join-Path $Root "certs\ca-bundle.crt"),
-        $CombinedBundle,
-        [Text.Encoding]::ASCII
-)
-
-Write-Host "Перезапускаю Gateway..."
-
-& docker compose up -d --force-recreate gateway
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Не удалось перезапустить Gateway."
-}
-
-$GatewayId = (& docker compose ps -q gateway).Trim()
-
-if (-not $GatewayId) {
-    throw "Gateway не запущен."
-}
-
-$BundlePath = (Resolve-Path ".\certs\ca-bundle.crt").Path.Replace("\", "/")
-
-$probeScript = @'
-i=0
-while [ "$i" -lt 45 ]; do
-    if curl -fsS --connect-timeout 3 --max-time 8 \
-        https://benchcode.test/.well-known/openid-configuration >/dev/null \
-        && curl -fsS --connect-timeout 3 --max-time 8 \
-        https://benchcode.test/.well-known/jwks >/dev/null; then
-        exit 0
-    fi
-
-    i=$((i+1))
-    sleep 2
-done
-
-exit 1
-'@
-
-Write-Host "Проверяю OpenID Connect и JWKS..."
-
-& docker run --rm `
-    --network "container:$GatewayId" `
-    --mount "type=bind,source=$BundlePath,target=/tmp/ca-bundle.crt,readonly" `
-    --env "CURL_CA_BUNDLE=/tmp/ca-bundle.crt" `
-    --entrypoint sh `
-    curlimages/curl:8.12.1 `
-    -ec $probeScript
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host ""
-    Write-Host "Состояние контейнеров:"
-    & docker compose ps
-
-    Write-Host ""
-    Write-Host "Последние логи:"
-    & docker compose logs --tail=100 auth caddy gateway
-
-    throw "OpenID Connect не прошёл проверку."
 }
 
 Write-Host "Проверяю страницу приложения..."

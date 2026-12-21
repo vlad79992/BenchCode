@@ -122,39 +122,6 @@ sudo security add-trusted-cert \
     -k /Library/Keychains/System.keychain \
     "$ROOT_CA"
 
-cat certs/ca-bundle.base.crt "$ROOT_CA" > certs/ca-bundle.crt.tmp
-
-mv certs/ca-bundle.crt.tmp certs/ca-bundle.crt
-
-chmod 644 certs/ca-bundle.crt
-
-docker compose up -d --force-recreate gateway
-
-GW_ID="$(docker compose ps -q gateway)"
-
-if [[ -z "$GW_ID" ]]; then
-    echo "Gateway не запущен."
-    exit 1
-fi
-
-docker run --rm \
-    --network "container:${GW_ID}" \
-    -v "$PWD/certs/ca-bundle.crt:/tmp/ca-bundle.crt:ro" \
-    -e CURL_CA_BUNDLE=/tmp/ca-bundle.crt \
-    curlimages/curl:8.12.1 \
-    -fsS --connect-timeout 5 --max-time 20 \
-    https://benchcode.test/.well-known/openid-configuration \
-    >/dev/null
-
-docker run --rm \
-    --network "container:${GW_ID}" \
-    -v "$PWD/certs/ca-bundle.crt:/tmp/ca-bundle.crt:ro" \
-    -e CURL_CA_BUNDLE=/tmp/ca-bundle.crt \
-    curlimages/curl:8.12.1 \
-    -fsS --connect-timeout 5 --max-time 20 \
-    https://benchcode.test/.well-known/jwks \
-    >/dev/null
-
 curl -fsS https://benchcode.test/ -o /dev/null
 
 echo ""
