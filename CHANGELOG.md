@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/vlad79992/BenchCode/compare/v1.0.2...v1.0.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* исправления для локального запуска ([999b075](https://github.com/vlad79992/BenchCode/commit/999b075f245c271006e285a13a19377d54fc71aa))
+
 ## [1.0.2](https://github.com/vlad79992/BenchCode/compare/v1.0.1...v1.0.2) (2026-12-21)
 
 
