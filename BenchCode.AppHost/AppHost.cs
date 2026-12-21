@@ -273,6 +273,7 @@ else
     // discovery/JWKS and token endpoint directly to AuthService; all other traffic
     // goes through the existing Gateway, so Program.cs files remain untouched.
     var caddy = builder.AddContainer("caddy", "caddy:2-alpine")
+        .WithContainerNetworkAlias("benchcode.ru")
         .WithEnvironment("PUBLIC_DOMAIN", publicDomain)
         .WaitFor(gateway)
         .WaitFor(authService);
