@@ -15,6 +15,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,7 +33,7 @@ jobs:
         uses: googleapis/release-please-action@v5
         with:
           release-type: simple
-          target-branch: releases
+          target-branch: master
 
       - name: Export release version
         if: steps.release.outputs.release_created == 'true'
@@ -93,56 +94,88 @@ jobs:
       - name: Create Docker Compose release bundle
         if: steps.release.outputs.release_created == 'true'
         run: |
+          set -e
+
           test -d aspire-output
           test -f aspire-output/docker-compose.yaml
+
           cp deploy/Caddyfile aspire-output/Caddyfile
           cp deploy/setup.sh aspire-output/setup.sh
           cp deploy/README.md aspire-output/README.md
           chmod +x aspire-output/setup.sh
 
-          # Aspire emits all Compose parameter names in .env. Never ship any
-          # generated credentials in a public GitHub Release asset.
+          # Generate a safe .env.example with the exact image tags
+          # from the current release.
+
           python3 - <<'PY'
           from pathlib import Path
+          import os
+
+          version = os.environ["APP_VERSION"]
 
           env_path = Path("aspire-output/.env")
           lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
-          result = []
-          seen = set()
-          for line in lines:
-              stripped = line.strip()
-              if not stripped or stripped.startswith("#") or "=" not in line:
-                  result.append(line)
-                  continue
-              key, value = line.split("=", 1)
-              seen.add(key)
-              if key.endswith(("PASSWORD", "_PASS", "_SECRET", "_TOKEN")):
-                  value = "CHANGE_ME"
-              result.append(f"{key}={value}")
 
           defaults = {
               "PUBLIC_DOMAIN": "benchcode.example.com",
               "PUBLIC_URL": "https://benchcode.example.com/",
               "OPENIDDICT_SIGNING_CERT_PASSWORD": "CHANGE_ME",
               "OPENIDDICT_ENCRYPTION_CERT_PASSWORD": "CHANGE_ME",
+
+              "AUTH_IMAGE": f"ghcr.io/vlad79992/benchcode-auth:{version}",
+              "COMPETITION_IMAGE": f"ghcr.io/vlad79992/benchcode-competition:{version}",
+              "GATEWAY_IMAGE": f"ghcr.io/vlad79992/benchcode-gateway:{version}",
+              "PROGRAMRUNNER_IMAGE": f"ghcr.io/vlad79992/benchcode-runner:{version}",
           }
+
+          result = []
+          seen = set()
+
+          for line in lines:
+              stripped = line.strip()
+
+              if not stripped or stripped.startswith("#") or "=" not in line:
+                  result.append(line)
+                  continue
+
+              key, value = line.split("=", 1)
+              seen.add(key)
+
+              if key in defaults:
+                  value = defaults[key]
+              elif key.endswith(("PASSWORD", "_PASS", "_SECRET", "_TOKEN")):
+                  value = "CHANGE_ME"
+
+              result.append(f"{key}={value}")
+
           for key, value in defaults.items():
               if key not in seen:
                   result.append(f"{key}={value}")
 
           Path("aspire-output/.env.example").write_text(
-              "# Copy to .env and set PUBLIC_DOMAIN / PUBLIC_URL before starting.\n"
+              "# Copy this file to .env and configure your domain.\n"
               + "\n".join(result).rstrip() + "\n",
               encoding="utf-8",
           )
+
+          # Do not include generated environment values in the public archive.
           env_path.unlink(missing_ok=True)
+
+          print("Generated .env.example:")
+          for key, value in defaults.items():
+              print(f"{key}={value}")
           PY
 
           mkdir -p aspire-output/certs aspire-output/caddy_data aspire-output/caddy_config
+
           tar -czf "BenchCode-${APP_VERSION}-docker-compose.tar.gz" -C aspire-output .
 
       - name: Upload Docker Compose bundle to GitHub Release
         if: steps.release.outputs.release_created == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ steps.release.outputs.tag_name }}" "BenchCode-${APP_VERSION}-docker-compose.tar.gz" --clobber
+        run: |
+          gh release upload \
+            "${{ steps.release.outputs.tag_name }}" \
+            "BenchCode-${APP_VERSION}-docker-compose.tar.gz" \
+            --clobber
