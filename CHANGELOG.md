@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.7](https://github.com/vlad79992/BenchCode/compare/v1.0.6...v1.0.7) (2026-12-21)
+
+
+### Bug Fixes
+
+* test ([e55b173](https://github.com/vlad79992/BenchCode/commit/e55b1732a71186baaba60f72d4912d27801c35d6))
+
 ## [1.0.6](https://github.com/vlad79992/BenchCode/compare/v1.0.5...v1.0.6) (2026-12-21)
 
 
